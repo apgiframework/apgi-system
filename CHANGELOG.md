@@ -74,6 +74,9 @@ Results from 1.1.0 and 1.2.0 are not comparable.
 
 ### Fixed: other
 
+- The memory monitor left Python's memory tracing on for the rest of the process, which made later
+  work several times slower. It now traces only while it monitors.
+- Importing `apgi_framework.__version__` as a module replaced the version string of the package.
 - `utils/cache_manager.py`: JSON values were never found again, time limits were ignored, `clear()`
   deleted unrelated JSON files, and a corrupt entry raised an error.
 - `utils/config_manager.py`: an invalid configuration file crashed the manager. It now logs the
