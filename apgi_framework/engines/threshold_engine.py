@@ -1,7 +1,13 @@
-"""Threshold management system for dynamic ignition threshold adjustment.
+"""Trial-level ignition threshold for the desktop experiment tools.
 
-This module implements the threshold manager that handles dynamic adjustment
-of the ignition threshold (θₜ) based on context, adaptation, and task demands.
+The state follows SSOT v1.2 EQ-ALLO-1: each update adds an increment, then decays exactly
+toward theta_0, with a floor at zero. Context and arousal act on the value that is read out
+and are never written back into the state (EQ-THETA-EFF-1).
+
+What supplies the increment here is an application extension, not part of the
+specification: a controller that steers the event rate toward ``target_ignition_rate``,
+with optional trend terms. Its gains are fractions of theta_0 and have no empirical basis.
+Use :class:`apgi_framework.ignition.threshold.IgnitionThreshold` for the canonical threshold.
 """
 
 from enum import Enum
@@ -10,6 +16,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from ..exceptions import MathematicalError
+from ..ssot import core as ssot
 from .somatic_marker_engine import ContextType
 
 
@@ -31,18 +38,22 @@ class ThresholdManager:
 
     def __init__(
         self,
-        baseline_threshold: float = 3.5,
-        min_threshold: float = 0.5,
-        max_threshold: float = 10.0,
+        baseline_threshold: float = ssot.CORE_DEFAULTS["theta0"],
+        min_threshold: float = ssot.THETA_FLOOR,
+        max_threshold: float = float("inf"),
         adaptation_type: ThresholdAdaptationType = ThresholdAdaptationType.ADAPTIVE,
+        tau_theta_s: float = ssot.CORE_DEFAULTS["tau_theta"],
+        trial_interval_s: float = 2.0,
     ):
         """Initialize threshold manager.
 
         Args:
-            baseline_threshold: Default threshold value
-            min_threshold: Minimum allowed threshold
-            max_threshold: Maximum allowed threshold
+            baseline_threshold: theta_0, the value the state decays to
+            min_threshold: Numerical guard; the specification's floor is 0
+            max_threshold: Numerical guard; the specification has no ceiling
             adaptation_type: Type of threshold adaptation to use
+            tau_theta_s: Recovery time constant in seconds
+            trial_interval_s: Time between updates in seconds
         """
         if baseline_threshold <= 0:
             raise MathematicalError("Baseline threshold must be positive")
@@ -50,15 +61,19 @@ class ThresholdManager:
             raise MathematicalError("Maximum threshold must be greater than minimum")
         if not (min_threshold <= baseline_threshold <= max_threshold):
             raise MathematicalError("Baseline threshold must be within min/max bounds")
+        if tau_theta_s <= 0 or trial_interval_s <= 0:
+            raise MathematicalError("Time constants must be positive")
 
         self.baseline_threshold = baseline_threshold
         self.min_threshold = min_threshold
         self.max_threshold = max_threshold
         self.adaptation_type = adaptation_type
+        self.tau_theta_s = tau_theta_s
+        self.trial_interval_s = trial_interval_s
 
         # Adaptation parameters
         self.target_ignition_rate = 0.3  # Target 30% ignition rate
-        self.adaptation_rate = 0.05  # Rate of threshold adjustment
+        self.adaptation_rate = 0.05  # Increment per unit rate error, as a fraction of theta_0
         self.context_sensitivity = 0.5  # Sensitivity to context changes
 
         # History tracking
@@ -96,14 +111,12 @@ class ThresholdManager:
 
         threshold = self._current_threshold
 
-        # Apply context modulation if provided
+        # Read-out factors: these scale the returned value, not the state.
         if context is not None:
-            context_adjustment = self._context_modulations.get(context, 0.0)
-            threshold += self.context_sensitivity * context_adjustment
-
-        # Apply arousal modulation (higher arousal lowers threshold)
-        arousal_adjustment = -0.2 * (arousal - 1.0)  # Maps arousal to threshold adjustment
-        threshold += arousal_adjustment
+            threshold *= 1.0 + self.context_sensitivity * self._context_modulations.get(
+                context, 0.0
+            )
+        threshold *= 1.0 - 0.2 * (arousal - 1.0)
 
         # Apply bounds
         threshold = np.clip(threshold, self.min_threshold, self.max_threshold)
@@ -117,7 +130,7 @@ class ThresholdManager:
 
         Args:
             ignition_occurred: Whether ignition occurred in the last trial
-            context: Current contextual situation
+            context: Accepted for interface compatibility; context acts on the read-out
 
         Returns:
             Updated threshold value
@@ -139,15 +152,20 @@ class ThresholdManager:
             new_threshold = self._homeostatic_adaptation()
 
         elif self.adaptation_type == ThresholdAdaptationType.CONTEXTUAL:
-            # Context-dependent adaptation
-            new_threshold = self._contextual_adaptation(context)
+            # Context acts on the read-out in get_current_threshold
+            new_threshold = self._homeostatic_adaptation()
 
         else:
-            # ADAPTIVE: Full adaptive mechanism
-            new_threshold = self._adaptive_threshold_update(context)
+            # ADAPTIVE: rate control plus trend terms
+            new_threshold = self._adaptive_threshold_update()
 
-        # Apply bounds and update
-        self._current_threshold = np.clip(new_threshold, self.min_threshold, self.max_threshold)
+        # Exact decay toward theta_0, then the bounds
+        new_threshold = ssot.decay_step(
+            new_threshold, self.baseline_threshold, self.trial_interval_s, self.tau_theta_s
+        )
+        self._current_threshold = float(
+            np.clip(new_threshold, self.min_threshold, self.max_threshold)
+        )
 
         # Record in history
         self._threshold_history.append(self._current_threshold)
@@ -166,30 +184,14 @@ class ThresholdManager:
 
         # Adjust threshold to move toward target rate
         rate_error = recent_rate - self.target_ignition_rate
-        threshold_adjustment = self.adaptation_rate * rate_error
+        threshold_adjustment = self.adaptation_rate * rate_error * self.baseline_threshold
 
         return float(self._current_threshold + threshold_adjustment)
 
-    def _contextual_adaptation(self, context: Optional[ContextType]) -> float:
-        """Implement context-dependent threshold adaptation."""
-        base_threshold = self._homeostatic_adaptation()
-
-        if context is None:
-            return base_threshold
-
-        # Apply context-specific adjustment
-        context_adjustment = self._context_modulations.get(context, 0.0)
-        return base_threshold + self.context_sensitivity * context_adjustment
-
-    def _adaptive_threshold_update(self, context: Optional[ContextType]) -> float:
+    def _adaptive_threshold_update(self) -> float:
         """Implement sophisticated adaptive threshold mechanism with trend analysis."""
         # Start with homeostatic adaptation
         threshold = self._homeostatic_adaptation()
-
-        # Add context sensitivity
-        if context is not None:
-            context_adjustment = self._context_modulations.get(context, 0.0)
-            threshold += self.context_sensitivity * context_adjustment
 
         # Enhanced variability-based adjustment with trend analysis
         if len(self._ignition_history) >= 20:
@@ -251,12 +253,12 @@ class ThresholdManager:
                 stability_factor = self._calculate_system_stability(np.array(recent_ignitions))
                 scaled_adjustment = total_adjustment * stability_factor
 
-                threshold += scaled_adjustment
+                threshold += scaled_adjustment * self.baseline_threshold
 
         # Predictive adjustment based on expected future states
         if len(self._ignition_history) >= 30:
             predicted_adjustment = self._predictive_threshold_adjustment()
-            threshold += predicted_adjustment
+            threshold += predicted_adjustment * self.baseline_threshold
 
         return threshold
 
@@ -283,7 +285,11 @@ class ThresholdManager:
         # 3. Autocorrelation stability
         if len(recent_ignitions) >= 8:
             # Simple autocorrelation at lag 1
-            autocorr = np.corrcoef(recent_ignitions[:-1], recent_ignitions[1:])[0, 1]
+            # A constant sequence has no defined correlation; it is fully predictable.
+            constant = np.ptp(recent_ignitions[:-1]) == 0 or np.ptp(recent_ignitions[1:]) == 0
+            autocorr = (
+                1.0 if constant else np.corrcoef(recent_ignitions[:-1], recent_ignitions[1:])[0, 1]
+            )
             autocorr_stability = abs(autocorr)  # Higher autocorr = more predictable = more stable
         else:
             autocorr_stability = 0.5
@@ -391,6 +397,8 @@ class ThresholdManager:
             "adaptation_type": self.adaptation_type.value,
             "target_ignition_rate": self.target_ignition_rate,
             "adaptation_rate": self.adaptation_rate,
+            "tau_theta_s": self.tau_theta_s,
+            "trial_interval_s": self.trial_interval_s,
             "context_sensitivity": self.context_sensitivity,
             "context_modulations": {
                 ctx.value: mod for ctx, mod in self._context_modulations.items()

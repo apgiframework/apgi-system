@@ -158,15 +158,15 @@ class ParameterConfigPanel(ctk.CTkFrame):
             (
                 "threshold",
                 "Threshold",
-                3.5,
-                "Ignition threshold for conscious access (0.1-10.0, typical: 2.0-5.0)",
-                (0.1, 10.0),
+                0.35,
+                "Ignition threshold in AU (0.01-10.0, SSOT v1.2 band: 0.25-0.85)",
+                (0.01, 10.0),
             ),
             (
                 "steepness",
                 "Steepness",
-                2.0,
-                "Steepness of sigmoid function (0.1-10.0, typical: 1.0-3.0)",
+                5.0,
+                "Sigmoid gain (0.1-10.0, typical: 2.0-7.5)",
                 (0.1, 10.0),
             ),
         ]
@@ -615,8 +615,8 @@ class ParameterConfigPanel(ctk.CTkFrame):
                     "extero_error": 1.2,
                     "intero_error": 0.8,
                     "somatic_gain": 1.3,
-                    "threshold": 3.5,
-                    "steepness": 2.0,
+                    "threshold": 0.35,
+                    "steepness": 5.0,
                 }
 
                 for param, default in apgi_defaults.items():

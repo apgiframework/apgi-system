@@ -15,11 +15,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+# Import circuit breaker utilities
+from apgi_framework.utils.circuit_breaker import CircuitBreakerException, circuit_breaker
 from api.config import settings
 from api.database.models import Base, User
-
-# Import circuit breaker utilities
-from utils.circuit_breaker_utils import CircuitBreakerException, circuit_breaker
 
 logger = logging.getLogger(__name__)
 

@@ -43,7 +43,7 @@ jobs:
       run: |
         mypy apgi_framework api
 
-    - name: Validate protocol specification 1.1.0
+    - name: Validate protocol specification 1.2.0
       run: |
         python scripts/validate_protocols.py
 
@@ -53,7 +53,7 @@ jobs:
 
     - name: Run protocol-specification and release tests
       run: |
-        pytest tests/test_protocol_spec_v1_1.py tests/test_validate_protocols.py -v
+        pytest tests/test_protocol_spec.py tests/test_validate_protocols.py -v
 
     - name: Run unit tests
       run: |

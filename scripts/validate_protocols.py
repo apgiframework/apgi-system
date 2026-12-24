@@ -1,4 +1,4 @@
-"""Validate APGI 1.1 protocols, release metadata, and optional local sources."""
+"""Validate APGI 1.2 protocols (OSF Amendment 2), release metadata, and optional local sources."""
 
 import argparse
 import hashlib
@@ -11,7 +11,8 @@ import jsonschema
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "apgi_framework" / "protocols" / "schemas" / "protocol.schema.json"
-RELEASE = "1.1.0"
+RELEASE = "1.2.0"
+EXPECTED_PREDICTIONS = 41  # OSF Table 19 (40) + Amendment 2 Pred 1.G
 EXPECTED_IDS = {f"APGI-P0{n}" for n in range(8)}
 
 
@@ -102,8 +103,32 @@ def semantic_errors(data):
     power = data["power_analysis"]
     if "n_target" in power and power["n_target"] != people["n_target"]:
         errors.append("power_analysis.n_target differs from participants.n_target")
-    if data["last_updated"] < "2026-10-16":
-        errors.append("last_updated predates the 1.1 release preparation")
+    if data["last_updated"] < "2026-11-30":
+        errors.append("last_updated predates the 1.2 release preparation")
+    amendment = data["pre_registration"]["amendment"]
+    if amendment["number"] != 2:
+        errors.append("pre_registration.amendment must record Amendment 2")
+    filed = amendment["filing_status"] == "filed"
+    if data["readiness"]["registration_verified"] != filed:
+        errors.append("readiness.registration_verified must equal (Amendment 2 filed)")
+    for sp in data["sub_predictions"]:
+        if sp.get("v1_1_text") and not sp.get("amended_by"):
+            errors.append(f"{sp['id']}: changed field without an Amendment 2 basis")
+    params = data["apgi_parameters"]
+    for key in (
+        "drive_symbol_mapping",
+        "precision_adaptation_mapping",
+        "threshold_mapping",
+        "threshold_mapping_proof",
+    ):
+        if key not in params:
+            errors.append(f"apgi_parameters.{key} missing (A2-E41/A2-E35/A2-E52)")
+    if not params.get("somatic_modulation_relation", "").startswith("A2-E53"):
+        errors.append(
+            "apgi_parameters.somatic_modulation_relation must carry the A2-E53 note (F64)"
+        )
+    if "a_S*u;" in params.get("accumulation", ""):
+        errors.append("apgi_parameters.accumulation still names the drive u (A2-E41)")
     return errors
 
 
@@ -182,12 +207,17 @@ def validation_report(documents):
             "Main-trial arithmetic and clinical cohort totals",
             "Pending approvals cannot authorize enrollment",
             "Uncalibrated kappa has no numerical estimate",
+            "Every prediction carries an OSF Table 15 severity tier (as amended by Amendment 2)",
+            "Amendment 2 recorded; a filed amendment carries a DOI and verified registration",
+            "Changed fields keep their 1.1.0 text and name an Amendment 2 basis",
+            "Registered equation forms carry the A2-E35, A2-E41 and A2-E52 mapping notes; A2-E52 names its Lean proofs",
+            "41 predictions: OSF Table 19 (40) plus Amendment 2 Pred 1.G",
             "Release manifest coverage and SHA256 verified by validator",
         ],
         "limitations": [
             "Structural and consistency checks are not empirical validation or power simulations.",
             "Source provenance is checked only when --source-dir is supplied; historical input hashes are retained as provenance, not revalidated by this report.",
-            "OSF filing stated as 2026-10-16 is not independently verified.",
+            "The Amendment 2 filing (planned 2026-12-01) and its DOI are not independently verified by this report.",
             "Source conflicts and pending analysis locks remain listed in each protocol and CHANGELOG.md.",
         ],
     }
@@ -284,12 +314,14 @@ def validate_release(folder, *, source_dir=None, refresh_metadata=False):
     ids = [d.get("protocol_id") for d in documents.values()]
     if len(ids) != 8 or set(ids) != EXPECTED_IDS:
         errors.append("release must contain exactly one instance of each Protocol 0–7")
+    if sum(len(d["sub_predictions"]) for d in documents.values()) != EXPECTED_PREDICTIONS:
+        errors.append(f"release must contain {EXPECTED_PREDICTIONS} predictions")
     schema = read_json(folder / "schemas/protocol.schema.json")
     if (
         schema.get("x-version") != RELEASE
         or schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema"
     ):
-        errors.append("release requires the 1.1.0 Draft 2020-12 schema")
+        errors.append("release requires the 1.2.0 Draft 2020-12 schema")
     for name, data in documents.items():
         if data.get("version") != RELEASE or data.get("schema_version") != RELEASE:
             errors.append(f"{name}: incorrect release version")

@@ -1,11 +1,11 @@
-"""APGI protocol specification 1.1.0.
+"""APGI protocol specification 1.2.0 (OSF Amendment 2, recorded as pending in the bundle).
 
 Reads the registered protocol files in ``apgi_framework/protocols/`` (byte-identical to the
-apgi-framework 1.1.0 release) and exposes the parts this system consumes: the
+apgi-framework 1.2.0 release) and exposes the parts this system consumes: the
 registered reduced model, cohort sizes, per-prediction decision fields and the
-v1.1 three-way verdict.
+three-way verdict.
 
-Two v1.1 rules matter for code that reports outcomes:
+Two rules matter for code that reports outcomes:
 
 - A failure to confirm is not falsification. A prediction is FALSIFIED only by
   its own registered falsifying rule; otherwise it is INDETERMINATE.
@@ -24,11 +24,11 @@ from typing import Any, Dict, List, Optional, Tuple
 PROTOCOLS_DIR = Path(str(resources.files("apgi_framework.protocols")))
 
 # Kept in step with apgi-framework (protocols/CHANGELOG.md, scripts/validate_protocols.py).
-SPECIFICATION_VERSION = "1.1.0"
+SPECIFICATION_VERSION = "1.2.0"
 
 
 class Verdict(str, Enum):
-    """v1.1 three-way decision for a registered prediction."""
+    """Three-way decision for a registered prediction."""
 
     CONFIRMED = "confirmed"
     FALSIFIED = "falsified"
@@ -36,7 +36,7 @@ class Verdict(str, Enum):
 
 
 def classify_prediction(confirmed: bool, falsified: bool = False) -> Verdict:
-    """Apply the v1.1 rule that a failure to confirm is not falsification.
+    """Apply the rule that a failure to confirm is not falsification.
 
     Conflicting evidence (both true) is INDETERMINATE. ``falsified`` must come from the prediction's own falsifying rule
     (``falsifying_evidence`` / ``falsifying_thresholds``), never from the
@@ -64,6 +64,7 @@ class SubPrediction:
     indeterminate_rule: str = ""
     decision_rule: str = ""
     evaluation_status: str = ""
+    severity: str = ""
     confirming_thresholds: Dict[str, Any] = field(default_factory=dict)
     falsifying_thresholds: Dict[str, Any] = field(default_factory=dict)
 
@@ -78,6 +79,7 @@ class SubPrediction:
             indeterminate_rule=data.get("indeterminate_rule", ""),
             decision_rule=data.get("decision_rule", ""),
             evaluation_status=data.get("evaluation_status", ""),
+            severity=(data.get("severity") or {}).get("tier") or "",
             confirming_thresholds=data.get("confirming_thresholds") or {},
             falsifying_thresholds=data.get("falsifying_thresholds") or {},
         )
@@ -140,6 +142,11 @@ class ProtocolSpec:
     def apgi_parameters(self) -> Dict[str, Any]:
         """Registered reduced empirical model."""
         return self.raw.get("apgi_parameters", {})
+
+    @property
+    def amendment(self) -> Dict[str, Any]:
+        """The OSF amendment this file implements (number, filing_status, doi)."""
+        return self.raw.get("pre_registration", {}).get("amendment", {})
 
     @property
     def submission_blocking_issues(self) -> List[str]:

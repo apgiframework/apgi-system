@@ -87,7 +87,7 @@ def test_body_state_strategy_generates_valid_states(body_state: Dict[str, Any]) 
 def test_observation_strategy_generates_valid_observations(obs: np.ndarray[Any, Any]) -> None:
     """Test that observation_strategy generates valid observation vectors."""
     assert isinstance(obs, np.ndarray)
-    assert obs.shape == (256,)
+    assert obs.shape == (1, 256)
     assert not np.any(np.isnan(obs))
     assert not np.any(np.isinf(obs))
     assert np.all(obs >= -10.0)

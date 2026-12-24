@@ -1,5 +1,11 @@
 # Clinical Parameter Extraction Guide
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the earlier parameter conventions for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](../technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](../SSOT-V1.2-CONFORMANCE.md).
+
 ## Overview
 
 The Clinical Parameter Extraction module provides a rapid 30-minute assessment battery for extracting individual APGI parameters from experimental data. This system is designed for clinical research and precision medicine applications.

@@ -4,6 +4,7 @@ This module provides graphical user interfaces for running parameter estimation
 experiments, monitoring data quality, and managing sessions.
 """
 
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from .error_handling import (
@@ -36,9 +37,8 @@ from .task_configuration import (
 )
 
 
-# Mock classes for testing
 class InteractiveDesigner:
-    """Mock interactive designer for testing purposes."""
+    """In-memory record of a design specification and its components."""
 
     def __init__(self) -> None:
         self.design_components: Dict[str, Any] = {}
@@ -52,7 +52,7 @@ class InteractiveDesigner:
             "specification": design_spec,
             "components": [],
             "interactive": True,
-            "timestamp": "2024-01-01T00:00:00Z",
+            "timestamp": datetime.now().isoformat(),
         }
         self.design_components[design_id] = self.current_design
         return self.current_design
@@ -96,6 +96,5 @@ __all__ = [
     "SessionStateManager",
     "AutomaticBackupSystem",
     "UserGuidanceSystem",
-    # Mock classes for testing
     "InteractiveDesigner",
 ]

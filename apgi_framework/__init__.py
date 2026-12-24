@@ -4,7 +4,7 @@ A comprehensive platform for implementing and validating the Allostatic Precisio
 (APGI) Framework through systematic testing.
 """
 
-__version__ = "1.1.0"  # keep in step with __version__.py
+__version__ = "1.2.0"  # keep in step with __version__.py
 
 __author__ = "APGI"
 

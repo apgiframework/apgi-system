@@ -74,7 +74,7 @@ class TestIdentifiers:
     ) -> None:
         (tmp_path / "apgi_framework").mkdir()
         (tmp_path / "apgi_framework" / "__version__.py").write_text(
-            '__version__ = "1.1.0"\n__release_date__ = "2026-10-17"\n'
+            (ROOT / "apgi_framework" / "__version__.py").read_text()
         )
         data = json.loads((ROOT / "identifiers.json").read_text())
         (tmp_path / "identifiers.json").write_text(json.dumps(data))

@@ -3,7 +3,10 @@ import pytest
 
 # Import the Phase Transition model
 try:
-    from apgi_framework.research.core_mechanisms.phase_transition import SomaticAgent
+    from apgi_framework.research.core_mechanisms.phase_transition import (
+        PhaseTransitionAnalyzer,
+        SomaticAgent,
+    )
 
 except ImportError as e:
     pytest.skip(f"Could not import required modules: {e}", allow_module_level=True)
@@ -57,6 +60,23 @@ class TestSomaticAgent:
         action, conscious, _ = agent.decide(beliefs, context=0, surprise=2.0)
         assert action in [0, 1, 2]  # Valid action
         # Note: The actual behavior depends on the implementation details
+
+
+class TestPhaseTransitionAnalyzer:
+    def test_crossings_in_both_directions(self):
+        analyzer = PhaseTransitionAnalyzer(np.array([0.0, 1.0, 1.0, 0.0, 0.0, 1.0]))
+        assert np.flatnonzero(analyzer.detect_transitions()).tolist() == [1, 3, 5]
+        dynamics = analyzer.analyze_transition_dynamics()
+        assert dynamics["n_transitions"] == 3
+        assert dynamics["mean_interval_samples"] == 2.0
+
+    def test_constant_signal_has_no_transition(self):
+        dynamics = PhaseTransitionAnalyzer(np.zeros(5)).analyze_transition_dynamics()
+        assert dynamics == {
+            "n_transitions": 0,
+            "transition_frequency": 0.0,
+            "mean_interval_samples": None,
+        }
 
 
 if __name__ == "__main__":

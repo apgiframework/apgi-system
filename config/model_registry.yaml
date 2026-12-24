@@ -20,8 +20,8 @@ discovery:
 models:
   - id: M-APGI-FORMAL
     name: APGI formal ignition model
-    description: Precision-weighted surprise accumulation against a dynamic ignition threshold, with somatic modulation of interoceptive precision.
-    equations: [APGI_Equations.py]
+    description: APGI SSOT v1.2 core. Centered precision-weighted accumulation against a dynamic threshold, with a hazard-based ignition event.
+    equations: [apgi_framework/ssot/core.py, apgi_framework/ignition/threshold.py]
     parameters: [tau_S, tau_theta, theta_0, alpha, beta, Pi_e, Pi_i, sigma_S, sigma_theta, gamma_M, gamma_A, rho]
     classes:
       - apgi_framework.engines.equation_engine.APGIEquation
@@ -49,7 +49,6 @@ models:
     parameters: [beta, Pi_e, Pi_i, theta_0]
     classes:
       - apgi_framework.engines.models_engine.SomaticAgent
-      - apgi_framework.research.core_mechanisms.phase_transition.SomaticAgent
 
   - id: M-BODY
     name: Interoceptive body model
@@ -108,7 +107,7 @@ models:
       - apgi_framework.falsification.experimental_control.ExperimentalControlSimulator
 
 non_models:
-  - class: apgi_framework.falsification.mock_engine.FalsificationEngine
+  - class: apgi_framework.falsification.engine.FalsificationEngine
     reason: test double ("Mock falsification engine for testing purposes"); produces no model output
   - class: apgi_framework.experimental_control.ParticipantSimulator
     reason: synthetic participant behaviour for experiment-control tests; not an APGI model

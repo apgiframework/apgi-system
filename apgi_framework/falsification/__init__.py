@@ -17,8 +17,8 @@ from .consciousness_assessment import (
 )
 from .consciousness_without_ignition import ConsciousnessWithoutIgnitionTest
 from .edge_case_interpreter import EdgeCaseInterpreter, EdgeCaseType, FrameworkBoundary
+from .engine import FalsificationEngine
 from .experimental_control import ExperimentalControlValidator
-from .mock_engine import FalsificationEngine
 
 # Core test implementations
 from .primary_falsification import FalsificationResult, PrimaryFalsificationTest

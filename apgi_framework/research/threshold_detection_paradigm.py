@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import optimize, stats
+from scipy.special import ndtr
 
 from apgi_framework.exceptions import ValidationError
 from apgi_framework.logging.standardized_logging import get_logger
@@ -137,6 +138,7 @@ class ThresholdEstimate:
     neural_threshold: Optional[float] = None
 
     # Metadata
+    data_source: str = "simulated observer; not participant data"
     date_estimated: datetime = field(default_factory=datetime.now)
 
 
@@ -195,7 +197,7 @@ class PsychometricFunction:
         Returns:
             Psychometric function values
         """
-        result: np.ndarray = gamma + (1 - gamma - lambda_) * stats.norm.cdf(x, alpha, 1 / beta)
+        result: np.ndarray = gamma + (1 - gamma - lambda_) * ndtr((x - alpha) * beta)
         return result
 
     def weibull(
@@ -281,7 +283,7 @@ class PsychometricFunction:
                 sorted_responses = responses[sorted_indices]
                 transition_idx = np.where(np.diff(sorted_responses.astype(int)) == 1)[0]
                 if len(transition_idx) > 0:
-                    initial_threshold = unique_intensities[sorted_indices[transition_idx[0] + 1]]
+                    initial_threshold = intensities[sorted_indices[transition_idx[0] + 1]]
                 else:
                     initial_threshold = np.median(intensities)
             else:
@@ -619,12 +621,14 @@ class ThresholdDetectionSystem:
     cross-modal comparisons.
     """
 
-    def __init__(self, significance_threshold: float = 0.05):
+    def __init__(self, significance_threshold: float = 0.05, random_seed: Optional[int] = None):
         """Initialize threshold detection system.
 
         Args:
             significance_threshold: Statistical significance threshold
+            random_seed: Seed of the simulated observer and the bootstrap
         """
+        self.rng = np.random.default_rng(random_seed)
         self.significance_threshold = significance_threshold
         self.psychometric_functions = {
             "cumulative_gaussian": PsychometricFunction("cumulative_gaussian"),
@@ -646,7 +650,7 @@ class ThresholdDetectionSystem:
         n_trials: int = 100,
         target_performance: float = 0.75,
     ) -> ThresholdEstimate:
-        """Run threshold estimation for a specific modality and method.
+        """Estimate the threshold of a simulated observer (see ``data_source``).
 
         Args:
             modality: Sensory modality
@@ -659,7 +663,7 @@ class ThresholdDetectionSystem:
         """
         logger.info(f"Running {method.value} threshold estimation for {modality.value}")
 
-        # Generate trial data (mock implementation)
+        # No participant data source is connected: the trials come from a simulated observer
         trial_data = self._generate_trial_data(modality, n_trials)
 
         # Fit psychometric function
@@ -727,7 +731,7 @@ class ThresholdDetectionSystem:
         return estimate
 
     def _generate_trial_data(self, modality: ModalityType, n_trials: int) -> List[TrialResponse]:
-        """Generate mock trial data for testing."""
+        """Trials of a simulated observer with a cumulative-Gaussian psychometric function."""
         trial_data = []
 
         # Generate intensity range based on modality
@@ -747,7 +751,7 @@ class ThresholdDetectionSystem:
         for i, intensity in enumerate(intensity_range):
             # Generate response probability
             response_prob = stats.norm.cdf((intensity - true_threshold) * true_slope)
-            response = np.random.random() < response_prob
+            response = self.rng.random() < response_prob
 
             # Create stimulus parameters
             stim_params = StimulusParameters(
@@ -764,22 +768,20 @@ class ThresholdDetectionSystem:
                 stimulus_params=stim_params,
                 detection=response,
                 confidence=(0.5 + 0.5 * response_prob if response else 0.5 * (1 - response_prob)),
-                reaction_time=300 + np.random.normal(0, 50),
+                reaction_time=300 + self.rng.normal(0, 50),
                 consciousness_level=self._determine_consciousness_level(response_prob),
                 p3b_amplitude=(
-                    response_prob * 5 + np.random.normal(0, 1)
-                    if response
-                    else np.random.normal(0, 1)
+                    response_prob * 5 + self.rng.normal(0, 1) if response else self.rng.normal(0, 1)
                 ),
                 gamma_power=(
-                    response_prob * 2 + np.random.normal(0, 0.5)
+                    response_prob * 2 + self.rng.normal(0, 0.5)
                     if response
-                    else np.random.normal(0, 0.5)
+                    else self.rng.normal(0, 0.5)
                 ),
                 pupil_dilation=(
-                    response_prob * 0.5 + np.random.normal(0, 0.1)
+                    response_prob * 0.5 + self.rng.normal(0, 0.1)
                     if response
-                    else np.random.normal(0, 0.1)
+                    else self.rng.normal(0, 0.1)
                 ),
             )
 
@@ -876,7 +878,7 @@ class ThresholdDetectionSystem:
 
         for _ in range(n_bootstrap):
             # Resample with replacement
-            indices = np.random.choice(len(intensities), len(intensities), replace=True)
+            indices = self.rng.choice(len(intensities), len(intensities), replace=True)
             boot_intensities = intensities[indices]
             boot_responses = responses[indices]
 

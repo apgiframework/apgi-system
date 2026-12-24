@@ -31,6 +31,7 @@ try:
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
+    A4 = (595.2755905511812, 841.8897637795277)  # points, as in reportlab
 
 
 @dataclass

@@ -234,8 +234,8 @@ class TestMainControllerComponentAccess:
         mock_get_config.return_value = Mock()
 
         controller = MainApplicationController()
-        result = controller.get_mathematical_engine()
-        assert result is None
+        with pytest.raises(APGIFrameworkError, match="not initialized"):
+            controller.get_mathematical_engine()
 
     @patch("apgi_framework.main_controller.get_config_manager")
     def test_get_neural_simulators_before_init(self, mock_get_config):
@@ -243,8 +243,8 @@ class TestMainControllerComponentAccess:
         mock_get_config.return_value = Mock()
 
         controller = MainApplicationController()
-        result = controller.get_neural_simulators()
-        assert result is None
+        with pytest.raises(APGIFrameworkError, match="not initialized"):
+            controller.get_neural_simulators()
 
     @patch("apgi_framework.main_controller.get_config_manager")
     def test_get_data_manager_before_init(self, mock_get_config):
@@ -252,8 +252,8 @@ class TestMainControllerComponentAccess:
         mock_get_config.return_value = Mock()
 
         controller = MainApplicationController()
-        result = controller.get_data_manager()
-        assert result is None
+        with pytest.raises(APGIFrameworkError, match="not initialized"):
+            controller.get_data_manager()
 
 
 if __name__ == "__main__":

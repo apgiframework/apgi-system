@@ -320,8 +320,8 @@ RuntimeWarning: invalid value encountered in divide
 config_manager.update_apgi_parameters(
     extero_precision=2.0,  # 0.1-10.0
     intero_precision=1.5,  # 0.1-10.0
-    threshold=3.5,         # 0.5-10.0
-    steepness=2.0,         # 0.1-5.0
+    threshold=0.35,         # 0.25-0.85 AU
+    steepness=5.0,         # 2.0-7.5
     somatic_gain=1.3       # 0.1-5.0
 )
 ```
@@ -338,7 +338,7 @@ equation = APGIEquation(numerical_stability=True)
 ```python
 # Don't use extreme values
 # Bad: threshold=0.01, steepness=10.0
-# Good: threshold=3.5, steepness=2.0
+# Good: threshold=0.35, steepness=5.0
 ```
 
 ### Problem: "No module named 'scipy'" during test
@@ -779,11 +779,11 @@ ValidationError: Parameter 'threshold' must be between 0.5 and 10.0
 # Check valid ranges
 # extero_precision: 0.1-10.0
 # intero_precision: 0.1-10.0
-# threshold: 0.5-10.0
-# steepness: 0.1-5.0
+# threshold: 0.25-0.85
+# steepness: 2.0-7.5
 # somatic_gain: 0.1-5.0
 config_manager.update_apgi_parameters(
-    threshold=3.5  # Within valid range
+    threshold=0.35  # Within valid range
 )
 ```
 

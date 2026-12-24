@@ -1,7 +1,7 @@
 # APGI API Default Configuration
 api:
   name: "APGI Simulation API"
-  version: "1.0.0"
+  version: "1.2.0"
   debug: false
 
 # Server settings
@@ -98,28 +98,30 @@ predictive_processing:
 precision:
   exteroceptive_baseline: 1.0
   interoceptive_baseline: 0.8
-  intero_somatic_beta: 1.0
+  intero_somatic_beta: 0.5  # beta_SM, waking range 0.3-0.8
   attention_gain_range: [0.5, 3.0]
   volatility_sensitivity: 0.1
   neuromodulator_effects:
-    norepinephrine: 1.5
-    acetylcholine: 1.2
+    norepinephrine: 1.5  # interoceptive precision
+    acetylcholine: 1.2  # exteroceptive precision
 
-# Ignition dynamics
+# Ignition dynamics (APGI SSOT v1.2, operating point OP-V12)
 ignition:
-  baseline_threshold: 2.0
-  threshold_range: [1.0, 5.0]
-  sigmoid_alpha: 5.0
-  tau_S_ms: 500.0
-  sigma_S: 0.05
-  tau_theta_ms: 30000.0
-  sigma_theta: 0.02
-  theta_0_sleep: 0.3
-  theta_0_alert: 0.7
-  gamma_M: -0.3
-  lambda_S: 0.1
+  baseline_threshold: 0.62  # theta_0
+  sigmoid_alpha: 7.5        # gamma_sig
+  r_max: 10.0               # maximum ignition rate, 1/s
+  tau_S_ms: 300.0
+  tau_theta_ms: 20000.0
+  tau_ref_ms: 300.0
+  rho_retain: 0.3           # fraction of S kept at ignition
+  delta_reset: 0.0
+  delta_ref: 0.0
+  gamma_M_theta: 0.01       # illustrative placeholder: the SSOT gives no value (fitted)
+  gamma_A_theta: 0.01       # illustrative placeholder: the SSOT gives no value (fitted)
+  pi_bar: causal            # mean clamped precision from a causal window
+  z_guard: 8.0              # numerical guard, not part of the specification
+  # Application settings outside the specification
   amplification_duration_ms: 300
-  refractory_period_ms: 200
   workspace_nodes: 1000
   metabolic_scaling: 0.5
   load_scaling: 0.3
@@ -180,7 +182,6 @@ thermodynamic:
   task_overhead: 27.5
   recovery_rate: 5.0
   depletion_threshold: 10.0
-  landauer_constant: 1.0
 
 # Free Energy Configuration
 free_energy:

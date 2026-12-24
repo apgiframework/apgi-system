@@ -129,16 +129,18 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
         method = request.method
 
         # Map paths to endpoint identifiers
-        if path.startswith("/v1/sessions") and method == "POST":
+        if path.startswith("/v1/sessions"):
+            if path.endswith("/export"):
+                return "data:export"
+            if method == "GET":
+                return "session:read"
+            if method == "DELETE":
+                return "session:delete"
             if path.endswith("/tasks"):
                 return "task:execute"
-            return "session:create"
-        elif path.startswith("/v1/sessions") and method == "GET":
-            return "session:read"
-        elif path.startswith("/v1/sessions") and method == "DELETE":
-            return "session:delete"
-        elif path.startswith("/v1/sessions") and "export" in path:
-            return "data:export"
+            if path.rstrip("/") == "/v1/sessions":
+                return "session:create"
+            return "session:control"  # start, pause, stop, reset
         elif path.startswith("/v1/tasks"):
             return "task:execute"
         elif path == "/v1/auth/login" and method == "POST":
@@ -183,6 +185,9 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
         Returns:
             HTTP response with rate limit headers
         """
+        # The Redis-backed limiter, shared between instances, once start-up has connected it
+        limiter = _global_rate_limiter or self.rate_limiter
+
         # Get client and endpoint identifiers
         client_id = self._get_client_id(request)
         endpoint = self._get_endpoint_identifier(request)
@@ -193,10 +198,8 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
         if skip_rate_limiting:
             # For skipped endpoints, get rate limit info without enforcing limits
             try:
-                result = await self.rate_limiter.get_rate_limit_status(
-                    client_id=client_id, endpoint=endpoint
-                )
-                rate_limit_headers = self.rate_limiter.get_rate_limit_headers(result)
+                result = await limiter.get_rate_limit_status(client_id=client_id, endpoint=endpoint)
+                rate_limit_headers = limiter.get_rate_limit_headers(result)
             except Exception as e:
                 # If rate limit check fails, provide default headers
                 logger.warning(f"Failed to get rate limit info for skipped endpoint: {e}")
@@ -215,120 +218,69 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
 
             return response
 
-        # Rate limiting is enabled - enforce limits
+        # Only the check itself has a fallback. An error from the application passes
+        # through: running the request again could repeat what it already did.
         try:
-            # Check rate limit
-            result = await self.rate_limiter.check_rate_limit(
-                client_id=client_id, endpoint=endpoint
-            )
-
-            # Get rate limit headers
-            rate_limit_headers = self.rate_limiter.get_rate_limit_headers(result)
-
-            if not result.allowed:
-                # Rate limit exceeded - return 429
-                logger.warning(
-                    "Rate limit exceeded",
-                    client_id=client_id,
-                    endpoint=endpoint,
-                    limit=result.limit,
-                    retry_after=result.retry_after,
-                )
-
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "error": {
-                            "code": "RATE_LIMIT_EXCEEDED",
-                            "message": "Too many requests. Please try again later.",
-                            "timestamp": datetime.utcnow().isoformat() + "Z",
-                            "details": {
-                                "limit": result.limit,
-                                "retry_after": result.retry_after,
-                                "reset_at": result.reset_at.isoformat() + "Z",
-                            },
-                        }
-                    },
-                    headers=rate_limit_headers,
-                )
-
-            # Process request
-            response = await call_next(request)
-
-            # Add rate limit headers to response
-            for header_name, header_value in rate_limit_headers.items():
-                response.headers[header_name] = header_value
-
-            return response
-
+            result = await limiter.check_rate_limit(client_id=client_id, endpoint=endpoint)
+            rate_limit_headers = limiter.get_rate_limit_headers(result)
         except Exception as e:
-            # Log error but try fallback in-memory rate limiting
             logger.error(
                 "Rate limiting error", error=str(e), client_id=client_id, endpoint=endpoint
             )
-
-            # Try in-memory fallback rate limiting
             try:
-                # Use more restrictive limits in fallback mode to compensate for lack of synchronization
-                # across multi-instance deployments when Redis is unavailable.
-                default_limit, default_window = self.fallback_rate_limiter._get_limit_config(
-                    endpoint
-                )
-                fallback_limit = max(1, int(default_limit / 4))  # 25% of normal limit
-
+                # In-memory limits aren't shared between instances, so use 25% of the normal limit
+                limit, window = self.fallback_rate_limiter._get_limit_config(endpoint)
                 result = await self.fallback_rate_limiter.check_rate_limit(
                     client_id=client_id,
                     endpoint=endpoint,
-                    limit=fallback_limit,
-                    window_seconds=default_window,
+                    limit=max(1, int(limit / 4)),
+                    window_seconds=window,
                 )
-
-                # Get rate limit headers
                 rate_limit_headers = self.fallback_rate_limiter.get_rate_limit_headers(result)
-
-                if not result.allowed:
-                    # Rate limit exceeded even with fallback
-                    return JSONResponse(
-                        status_code=429,
-                        content={
-                            "error": {
-                                "code": "RATE_LIMIT_EXCEEDED",
-                                "message": "Too many requests. Please try again later.",
-                                "timestamp": datetime.utcnow().isoformat() + "Z",
-                                "details": {
-                                    "limit": result.limit,
-                                    "retry_after": result.retry_after,
-                                    "reset_at": result.reset_at.isoformat() + "Z",
-                                },
-                            }
-                        },
-                        headers=rate_limit_headers,
-                    )
-
-                # Process request with fallback rate limiting
-                response = await call_next(request)
-
-                # Add rate limit headers to response
-                for header_name, header_value in rate_limit_headers.items():
-                    response.headers[header_name] = header_value
-
-                return response
-
             except Exception as fallback_e:
-                # If even fallback fails, allow request with restrictive headers
+                # If even the fallback fails, allow the request with restrictive headers
                 logger.error(
                     "Fallback rate limiting error",
                     error=str(fallback_e),
                     client_id=client_id,
                     endpoint=endpoint,
                 )
-                response = await call_next(request)
-                # Set very restrictive headers when rate limiting is completely unavailable
-                response.headers["X-RateLimit-Limit"] = "1"
-                response.headers["X-RateLimit-Remaining"] = "0"
-                response.headers["X-RateLimit-Reset"] = str(int(datetime.utcnow().timestamp()) + 60)
+                result = None
+                rate_limit_headers = {
+                    "X-RateLimit-Limit": "1",
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(datetime.utcnow().timestamp()) + 60),
+                }
 
-                return response
+        if result is not None and not result.allowed:
+            logger.warning(
+                "Rate limit exceeded",
+                client_id=client_id,
+                endpoint=endpoint,
+                limit=result.limit,
+                retry_after=result.retry_after,
+            )
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Too many requests. Please try again later.",
+                        "timestamp": datetime.utcnow().isoformat() + "Z",
+                        "details": {
+                            "limit": result.limit,
+                            "retry_after": result.retry_after,
+                            "reset_at": result.reset_at.isoformat() + "Z",
+                        },
+                    }
+                },
+                headers=rate_limit_headers,
+            )
+
+        response = await call_next(request)
+        for header_name, header_value in rate_limit_headers.items():
+            response.headers[header_name] = header_value
+        return response
 
 
 # Global reference for setting Redis client from lifespan

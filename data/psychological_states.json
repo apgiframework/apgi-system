@@ -1,6 +1,7 @@
 {
   "schema_version": "3.0",
   "schema_notes": {
+    "ssot_status": "LEGACY APGI v1.1 catalogue. Values are illustrative and unfitted, and the formulas noted here are superseded by APGI v1.2 (see apgi_framework/ssot/core.py).",
     "beta_som_bounds": "Innovation 1 derives valid range 0.3\u20130.7 from Garfinkel et al. 2015 and Critchley & Garfinkel 2017. Values exceeding 0.7 require beta_som_bound_override=true and explicit biological rationale.",
     "temporal_stratum": "APGI hierarchical level (0\u20134): L0 reflexive ~ms, L1 perceptual ~100ms\u20132s, L2 homeostatic ~seconds\u2013minutes, L3 narrative ~minutes\u2013hours, L4 autobiographical ~days\u2013years. States spanning levels use 'cross-level'.",
     "tau_int": "Integration window in seconds \u2014 how long precision-weighted prediction error must accumulate before ignition is possible.",

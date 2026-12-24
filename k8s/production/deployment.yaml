@@ -70,7 +70,7 @@ spec:
             cpu: "2000m"
         livenessProbe:
           httpGet:
-            path: /v1/health
+            path: /v1/health/live
             port: 8000
           initialDelaySeconds: 30
           periodSeconds: 10
@@ -78,7 +78,7 @@ spec:
           failureThreshold: 3
         readinessProbe:
           httpGet:
-            path: /v1/health
+            path: /v1/health/ready
             port: 8000
           initialDelaySeconds: 10
           periodSeconds: 5
@@ -86,7 +86,7 @@ spec:
           failureThreshold: 3
         startupProbe:
           httpGet:
-            path: /v1/health
+            path: /v1/health/live
             port: 8000
           initialDelaySeconds: 0
           periodSeconds: 5

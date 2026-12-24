@@ -6,8 +6,8 @@ This example demonstrates the Virtual Metabolic Layer with Neural Mass Models
 for ATP flux estimation and dynamic κ (kappa) calculation.
 
 The Virtual Metabolic Layer provides biophysically-grounded metabolic cost
-estimates for Global Ignition events, replacing order-of-magnitude approximations
-with detailed calculations based on:
+estimates for modelled ignition events. The estimates are not calibrated against
+ATP measurements. They are built from:
 
 1. Neural Mass Model dynamics (Jansen-Rit inspired)
 2. Glutamate recycling costs
@@ -18,7 +18,7 @@ Example Output:
 --------------
 - Baseline ATP consumption: ~10^14 ATP/s per cortical column
 - Ignition event cost: ~10^16 ATP molecules
-- κ (kappa) value: ~10^6 (millions of times the Landauer limit)
+- κ (kappa): an uncalibrated model estimate in ATP per bit
 """
 
 import numpy as np
@@ -74,11 +74,8 @@ def demo_basic_vml():
     print(f"   - Bits broadcast: {ignition_cost['bits_broadcast']:.1f}")
     print(f"   - Vesicles released: {ignition_cost['vesicles_released']:.2e}")
 
-    print(f"\n   κ (kappa) value: {ignition_cost['kappa_landauer']:.2e}")
-    print(
-        f"   - This is ~{ignition_cost['kappa_landauer'] / 1e6:.1f} million times the Landauer limit"
-    )
-    print(f"   - ATP per bit: {ignition_cost['atp_per_bit']:.2e}")
+    print(f"\n   κ (uncalibrated): {ignition_cost['kappa_atp_per_bit']:.2e} ATP/bit")
+    print(f"   Erasure ratio R_L: {ignition_cost['erasure_ratio']:.2e} (must be at least 1)")
 
     # Get current dynamic kappa
     kappa = vml.get_dynamic_kappa()

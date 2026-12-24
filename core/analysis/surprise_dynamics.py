@@ -1,8 +1,11 @@
-from dataclasses import dataclass
-from typing import Any, Dict
+"""Surprise dynamics of the APGI v1.2 core under synthetic input."""
 
-import matplotlib.pyplot as plt
+from dataclasses import dataclass
+from typing import Any, Dict, Optional
+
 import numpy as np
+
+from apgi_framework.ssot.experiments import simulate_session
 
 
 @dataclass
@@ -11,85 +14,57 @@ class SurpriseDynamicsResult:
 
     mean_surprise: float
     surprise_variance: float
-    complexity: float
+    ignition_fraction: float
     ignition_events: np.ndarray
     total_surprise: np.ndarray
     dynamic_threshold: np.ndarray
 
 
 class SurpriseDynamicsAnalyzer:
-    """Analyzer for surprise dynamics in APGI framework."""
-
-    def __init__(self) -> None:
-        """Initialize the analyzer."""
-        self.pi_e = 1.0  # fixed extero precision
+    """Summarize the accumulated signal, the threshold and the ignition events."""
 
     def analyze_surprise_dynamics(
-        self, data: Dict[str, Any], time_window: int = 1000, overlap: float = 0.5
+        self, data: Optional[Dict[str, Any]] = None, duration_s: float = 30.0, seed: int = 0
     ) -> SurpriseDynamicsResult:
-        """
-        Analyze surprise dynamics from simulation data.
+        """Analyze a session.
 
         Args:
-            data: Dictionary containing simulation results
-            time_window: Time window for analysis in milliseconds
-            overlap: Overlap between windows (0-1)
-
-        Returns:
-            SurpriseDynamicsResult with analysis metrics
+            data: Mapping with ``signal``, ``threshold`` and ``ignition`` traces of equal
+                length. Without it, a seeded synthetic session is simulated.
+            duration_s: Length of the simulated session.
+            seed: Seed of the simulated session.
         """
-        # Extract or generate simulation data
-        steps = len(data.get("results", {}).get("predictions", [0])) if data else 50
-        steps = max(steps, 50)  # Ensure minimum steps
-
-        # Generate error and precision data
-        np.random.seed(42)
-        epsilon_e = np.random.normal(0, 1, steps)  # exteroceptive errors
-        epsilon_i = np.random.normal(0, 1, steps)  # interoceptive errors
-        pi_i = np.abs(np.random.normal(1, 0.5, steps))  # intero precision
-
-        # Dynamic threshold
-        theta_t = 1.5 + np.cumsum(np.random.normal(0, 0.1, steps)) * 0.2
-        S_t = pi_e * np.abs(epsilon_e) + pi_i * np.abs(epsilon_i)  # total surprise
-        ignitions = S_t > theta_t  # ignition events
-
-        # Calculate metrics
-        mean_surprise = float(np.mean(S_t))
-        surprise_variance = float(np.var(S_t))
-        complexity = float(np.sum(ignitions) / steps)
-
+        session = data or simulate_session(duration_s=duration_s, seed=seed)
+        signal, threshold, ignition = (
+            np.asarray(session[key], dtype=float) for key in ("signal", "threshold", "ignition")
+        )
+        if not signal.size or not signal.shape == threshold.shape == ignition.shape:
+            raise ValueError("signal, threshold and ignition must be non-empty and equally long")
         return SurpriseDynamicsResult(
-            mean_surprise=mean_surprise,
-            surprise_variance=surprise_variance,
-            complexity=complexity,
-            ignition_events=ignitions,
-            total_surprise=S_t,
-            dynamic_threshold=theta_t,
+            mean_surprise=float(signal.mean()),
+            surprise_variance=float(signal.var()),
+            ignition_fraction=float(ignition.mean()),
+            ignition_events=ignition.astype(bool),
+            total_surprise=signal,
+            dynamic_threshold=threshold,
         )
 
 
-# Demo script (kept for backward compatibility)
-if __name__ == "__main__":
-    # Setup: Simulate 50 steps of errors and precisions
-    np.random.seed(42)
-    steps = 50
-    epsilon_e = np.random.normal(0, 1, steps)  # exteroceptive errors
-    epsilon_i = np.random.normal(0, 1, steps)  # interoceptive errors
-    pi_e = 1.0  # fixed extero precision
-    pi_i = np.abs(np.random.normal(1, 0.5, steps))  # intero precision with somatic bias variation
-    theta_t = 1.5 + np.cumsum(np.random.normal(0, 0.1, steps)) * 0.2
-    # dynamic threshold
-    S_t = pi_e * np.abs(epsilon_e) + pi_i * np.abs(epsilon_i)  # total surprise
-    ignitions = S_t > theta_t  # ignition events
+def main() -> None:
+    """Plot one synthetic session."""
+    import matplotlib.pyplot as plt
 
-    # Plot
+    result = SurpriseDynamicsAnalyzer().analyze_surprise_dynamics()
+    events = np.flatnonzero(result.ignition_events)
     plt.figure(figsize=(10, 6))
-    plt.plot(S_t, label="S_t (Total Surprise)")
-    plt.plot(theta_t, label="θ_t (Dynamic Threshold)")
-    plt.scatter(np.where(ignitions)[0], S_t[ignitions], color="red", label="Ignition Events")
-    plt.xlabel("Time Steps")
-    plt.ylabel("Value")
-    plt.title("APGI Framework: Surprise Dynamics and Ignition Threshold")
+    plt.plot(result.total_surprise, label="S (accumulated signal)")
+    plt.plot(result.dynamic_threshold, label="θ (threshold)")
+    plt.scatter(events, result.total_surprise[events], color="red", label="Ignition")
+    plt.xlabel("Step")
+    plt.title("APGI v1.2 core, synthetic input")
     plt.legend()
-    plt.savefig("apgi_demo_visualization.png")  # Save for viewing
-    print("Ignition steps:", np.where(ignitions)[0])
+    plt.show()
+
+
+if __name__ == "__main__":
+    main()

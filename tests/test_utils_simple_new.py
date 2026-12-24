@@ -148,23 +148,10 @@ class TestConfigManager:
             config_file = Path(temp_dir) / "config.json"
             manager = ConfigManager(config_file)
 
-            test_config = {
-                "app_name": "test_app",
-                "version": "1.0.0",
-                "settings": {"debug": True, "max_connections": 10},
-            }
+            manager.set_parameter("simulation", "default_steps", 123)
+            manager.save_config()
 
-            # Save config
-            manager.save_config(test_config)
-
-            # Verify file was created
-            assert config_file.exists()
-
-            # Load config
-            loaded_config = manager.load_config()
-            assert loaded_config["app_name"] == "test_app"
-            assert loaded_config["version"] == "1.0.0"
-            assert loaded_config["settings"]["debug"] is True
+            assert ConfigManager(config_file).config.simulation.default_steps == 123
 
 
 class TestPerformanceProfiler:
@@ -228,9 +215,9 @@ class TestCacheManager:
     """Test cache management utilities."""
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_manager_initialization(self):
+    def test_cache_manager_initialization(self, tmp_path):
         """Test CacheManager initialization."""
-        cache = CacheManager(cache_dir="test_cache", max_size_mb=100)
+        cache = CacheManager(cache_dir=tmp_path / "test_cache", max_size_mb=100)
 
         assert cache.max_size_mb == 100
         assert cache.max_size_bytes == 100 * 1024 * 1024
@@ -238,9 +225,9 @@ class TestCacheManager:
         assert hasattr(cache, "stats")
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_set_and_get(self):
+    def test_cache_set_and_get(self, tmp_path):
         """Test cache set and operations."""
-        cache = CacheManager()
+        cache = CacheManager(tmp_path)
 
         # Set value
         cache.set("key1", "value1")
@@ -254,10 +241,10 @@ class TestCacheManager:
         assert value is None
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_ttl_expiration(self):
+    def test_cache_ttl_expiration(self, tmp_path):
         """Test cache TTL expiration."""
         # CacheManager doesn't have TTL, so test basic expiration functionality
-        cache = CacheManager()
+        cache = CacheManager(tmp_path)
 
         cache.set("key1", "value1")
 
@@ -278,10 +265,10 @@ class TestCacheManager:
         assert cache.get("key1") is None
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_max_size_eviction(self):
+    def test_cache_max_size_eviction(self, tmp_path):
         """Test cache max size eviction."""
         # CacheManager uses size in MB, not item count
-        cache = CacheManager(max_size_mb=1)
+        cache = CacheManager(tmp_path, max_size_mb=1)
 
         # Add some items
         cache.set("key1", "value1")
@@ -296,9 +283,9 @@ class TestCacheManager:
         assert cache.get("key4") == "value4"
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_delete(self):
+    def test_cache_delete(self, tmp_path):
         """Test cache deletion."""
-        cache = CacheManager()
+        cache = CacheManager(tmp_path)
 
         cache.set("key1", "value1")
         cache.set("key2", "value2")
@@ -311,18 +298,18 @@ class TestCacheManager:
         assert cache.delete("nonexistent") is False
 
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
-    def test_cache_clear(self):
+    def test_cache_clear(self, tmp_path):
         """Test cache clearing."""
-        cache = CacheManager()
+        cache = CacheManager(tmp_path)
 
         cache.set("key1", "value1")
         cache.set("key2", "value2")
 
-        assert len(cache.cache) == 2
+        assert cache.get_stats()["total_entries"] == 2
 
         cache.clear()
 
-        assert len(cache.cache) == 0
+        assert cache.get_stats()["total_entries"] == 0
         assert cache.get("key1") is None
         assert cache.get("key2") is None
 
@@ -400,7 +387,9 @@ class TestCircuitBreaker:
     @pytest.mark.skipif(not UTILS_AVAILABLE, reason="Utils modules not available")
     def test_circuit_breaker_half_open_recovery(self):
         """Test circuit breaker half-open state recovery."""
-        config = CircuitBreakerConfig(failure_threshold=1, recovery_timeout=0.1, name="test")
+        config = CircuitBreakerConfig(
+            failure_threshold=1, recovery_timeout=0.1, success_threshold=1, name="test"
+        )
         breaker = CircuitBreaker(config)
 
         # Trip the breaker
@@ -426,7 +415,7 @@ class TestCircuitBreaker:
 
         # Should be closed again after success
         assert breaker.state == CircuitBreakerState.CLOSED
-        assert breaker.metrics.failed_requests == 2  # Still has the original failures
+        assert breaker.metrics.failed_requests == 1  # Still has the original failure
 
 
 # Mock tests for when utils modules are not available

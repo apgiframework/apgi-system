@@ -51,6 +51,7 @@ from api.routes import (
     version,
     webhooks,
 )
+from api.services.session_manager import get_session_manager, init_session_routes
 
 from .middleware.security_headers import SecurityHeadersMiddleware
 
@@ -74,7 +75,10 @@ def run_dependency_checks() -> bool:
         return True
 
     try:
-        from utils.dependency_checker import check_dependencies, check_security_dependencies
+        from apgi_framework.utils.dependency_checker import (
+            check_dependencies,
+            check_security_dependencies,
+        )
 
         # Run core dependency check
         summary = check_dependencies(core_only=True)
@@ -189,7 +193,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         raise
 
     # Initialize session routes with Redis client
-    sessions.init_session_routes(redis_client)  # type: ignore[attr-defined]
+    init_session_routes(redis_client)
     logger.info("Session routes initialized", component="routes")
 
     # Initialize task routes
@@ -197,7 +201,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Task routes initialized", component="routes")
 
     # Initialize export routes with session manager
-    session_mgr = sessions.get_session_manager()
+    session_mgr = get_session_manager()
     export.init_export_routes(session_mgr)
     logger.info("Export routes initialized", component="routes")
 

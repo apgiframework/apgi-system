@@ -1,0 +1,209 @@
+# APGI API Default Configuration
+api:
+  name: "APGI Simulation API"
+  version: "1.2.0"
+  debug: false
+
+# Server settings
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+
+# Database settings
+database:
+  pool_size: 10
+  max_overflow: 20
+  pool_timeout: 30
+  echo: false
+
+# Simulation settings
+simulation:
+  default_steps: 1000
+  max_steps: 10000
+  time_step: 0.001
+
+# Logging settings
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# Security settings
+security:
+  jwt_algorithm: "HS256"
+  access_token_expire_minutes: 30
+  refresh_token_expire_days: 7
+
+# APGI System Configuration
+system:
+  name: "APGI-v1"
+  timestep_ms: 1.0
+  random_seed: 42
+  max_history_size: 10000
+  conflict_divisor: 20.0
+  accuracy_divisor: 10.0
+
+hierarchy:
+  num_levels: 4
+  level_configs:
+    - name: "sensory"
+      nodes: 256
+      timescale_ms: 10
+    - name: "feature"
+      nodes: 128
+      timescale_ms: 50
+    - name: "category"
+      nodes: 64
+      timescale_ms: 200
+    - name: "abstract"
+      nodes: 32
+      timescale_ms: 500
+
+# Active inference parameters
+active_inference:
+  learning_rate: 0.01
+  projection_learning_rate: 0.001
+  precision_init: 1.0
+  precision_range: [0.1, 10.0]
+  free_energy_threshold: 100.0
+  projection_cache_size: 100
+  clip_projection_matrix: 100.0
+  clip_state: 100.0
+  clip_final_result: 1000.0
+  matrix_epsilon: 1e-10
+  default_timescale_ms: 50.0
+  planning:
+    horizon: 5
+    num_policies: 12
+    precision: 1.5
+
+# Multi-modal configuration
+multi_modal:
+  modalities:
+    vision: 256
+    nlp: 128
+    audio: 64
+  fusion_weights:
+    vision: 1.0
+    nlp: 1.2
+    audio: 0.8
+
+# Predictive processing
+predictive_processing:
+  prediction_horizon_ms: 200
+  error_accumulation_window_ms: 100
+  temporal_discount: 0.95
+
+# Precision weighting
+precision:
+  exteroceptive_baseline: 1.0
+  interoceptive_baseline: 0.8
+  intero_somatic_beta: 0.5  # beta_SM, waking range 0.3-0.8
+  attention_gain_range: [0.5, 3.0]
+  volatility_sensitivity: 0.1
+  neuromodulator_effects:
+    norepinephrine: 1.5  # interoceptive precision
+    acetylcholine: 1.2  # exteroceptive precision
+
+# Ignition dynamics (APGI SSOT v1.2, operating point OP-V12)
+ignition:
+  baseline_threshold: 0.62  # theta_0
+  sigmoid_alpha: 7.5        # gamma_sig
+  r_max: 10.0               # maximum ignition rate, 1/s
+  tau_S_ms: 300.0
+  tau_theta_ms: 20000.0
+  tau_ref_ms: 300.0
+  rho_retain: 0.3           # fraction of S kept at ignition
+  delta_reset: 0.0
+  delta_ref: 0.0
+  gamma_M_theta: 0.01       # illustrative placeholder: the SSOT gives no value (fitted)
+  gamma_A_theta: 0.01       # illustrative placeholder: the SSOT gives no value (fitted)
+  pi_bar: causal            # mean clamped precision from a causal window
+  z_guard: 8.0              # numerical guard, not part of the specification
+  # Application settings outside the specification
+  amplification_duration_ms: 300
+  workspace_nodes: 1000
+  metabolic_scaling: 0.5
+  load_scaling: 0.3
+  habituation_window_ms: 1000.0
+  habituation_threshold_count: 3
+  habituation_factor: 0.1
+
+# Interoception
+interoception:
+  body_states:
+    - heart_rate: {baseline: 70, range: [50, 120], variance: 5}
+    - respiration: {baseline: 15, range: [10, 30], variance: 2}
+    - temperature: {baseline: 37.0, range: [36.0, 39.0], variance: 0.2}
+    - glucose: {baseline: 5.0, range: [3.0, 8.0], variance: 0.5}
+    - cortisol: {baseline: 10, range: [5, 30], variance: 3}
+  prediction_lead_ms: 100
+  allostatic_ranges:
+    tight: 0.1
+    moderate: 0.2
+    wide: 0.3
+
+# Somatic markers
+somatic_markers:
+  capacity: 10000
+  learning_rate: 0.05
+  decay_rate: 0.001
+  retrieval_threshold: 0.3
+  gain_modulation_range: [0.5, 2.0]
+  learning_prob: 0.1
+
+# Self model
+self_model:
+  minimal_self:
+    update_rate_ms: 50
+    coherence_threshold: 0.7
+    depersonalization_threshold: 0.4
+  narrative_self:
+    episodic_memory_capacity: 1000
+    consolidation_rate: 0.01
+    coherence_maintenance_rate: 100
+
+# Neural oscillations
+oscillations:
+  bands:
+    delta: {range: [1, 4], amplitude: 0.5}
+    theta: {range: [4, 8], amplitude: 0.7}
+    alpha: {range: [8, 12], amplitude: 1.0}
+    beta: {range: [12, 30], amplitude: 0.8}
+    gamma: {range: [30, 80], amplitude: 0.6}
+  coupling_strength: 0.3
+  criticality_parameter: 1.0
+
+# Thermodynamic constraints
+thermodynamic:
+  total_energy_budget: 100.0
+  baseline_consumption: 20.0
+  ignition_cost: 7.5
+  task_overhead: 27.5
+  recovery_rate: 5.0
+  depletion_threshold: 10.0
+
+# Free Energy Configuration
+free_energy:
+  eps: 1e-10
+  temperature: 1.0
+  precision_min: 1e-6
+  precision_max: 1e6
+  regularization_eps: 1e-6
+  condition_number_threshold: 1e12
+
+# Validation and metrics
+validation:
+  compute_phi: true
+  compute_pci: true
+  track_erp_analogs: true
+  measure_ignition_frequency: true
+  vp15:
+    min_synchrony: 0.05
+    critical_energy: 0.05
+    energy_restore_rate: 0.02
+    max_allostatic_load: 0.90
+    load_damping_gain: 0.15
+    kl_epsilon: -1e-10
+    precision_floor: 0.10
+    precision_ceil: 10.0

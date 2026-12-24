@@ -341,6 +341,10 @@ time,ignition,free_energy,extero_precision,intero_precision,...
 
 ## REST API Usage
 
+> **Preview.** Routes under `/v1/sessions/{id}` answer 403 until a consent record exists for the user,
+> and no route creates one yet. A started session also doesn't advance by itself. See the
+> [conformance record](SSOT-V1.2-CONFORMANCE.md#rest-api-not-ready-for-participant-data).
+
 ### Starting the API Server
 
 #### Method 1: Direct Launch
@@ -395,7 +399,7 @@ curl "http://localhost:8000/parameters"
 # Update parameters
 curl -X PUT "http://localhost:8000/parameters" \
      -H "Content-Type: application/json" \
-     -d '{"ignition_threshold": 2.5, "arousal_level": 0.8}'
+     -d '{"ignition_threshold": 0.5, "arousal_level": 0.8}'
 ```
 
 #### API Data Export
@@ -483,7 +487,7 @@ system.set_parameter("exteroceptive_precision", 1.5)
 
 # Batch update
 params = {
-    "ignition_threshold": 2.0,
+    "ignition_threshold": 0.5,
     "arousal_level": 0.7,
     "stress_level": 0.3
 }
@@ -841,8 +845,10 @@ active_inference:
   prediction_threshold: 0.1
 
 ignition:
-  threshold_baseline: 2.0
-  refractory_period_ms: 300
+  baseline_threshold: 0.62   # theta_0, AU (operating point OP-V12)
+  sigmoid_alpha: 7.5         # gamma_sig
+  r_max: 10.0                # 1/s
+  tau_ref_ms: 300
 
 interoception:
   allostatic_ranges:

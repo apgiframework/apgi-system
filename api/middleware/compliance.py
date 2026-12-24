@@ -12,6 +12,7 @@ from typing import Awaitable, Callable
 
 from fastapi import HTTPException, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp
 
 from apgi_framework.compliance.compliance_framework import (
@@ -145,7 +146,21 @@ class ComplianceMiddleware(BaseHTTPMiddleware):
 
         # Validate consent for sensitive endpoints (before processing)
         if self._is_sensitive_endpoint(request.url.path):
-            self._validate_consent(request)
+            try:
+                self._validate_consent(request)
+            except HTTPException as exc:
+                # Exception handlers do not see errors raised in middleware, so answer here
+                return JSONResponse(
+                    status_code=exc.status_code,
+                    content={
+                        "error": {
+                            "code": (
+                                "UNAUTHORIZED" if exc.status_code == 401 else "CONSENT_REQUIRED"
+                            ),
+                            "message": exc.detail,
+                        }
+                    },
+                )
 
         response = await call_next(request)
 

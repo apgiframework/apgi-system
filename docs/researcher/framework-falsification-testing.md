@@ -217,8 +217,8 @@ python GUI-Launcher.py
 | ----------- | ------- | --------- |
 | extero_precision | 0.1-10.0 | 2.0 |
 | intero_precision | 0.1-10.0 | 1.5 |
-| threshold | 0.5-10.0 | 3.5 |
-| steepness | 0.1-5.0 | 2.0 |
+| threshold | 0.25-0.85 AU | 0.35 |
+| steepness | 2.0-7.5 | 5.0 |
 | somatic_gain | 0.1-5.0 | 1.3 |
 
 ### Statistical Thresholds

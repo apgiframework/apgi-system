@@ -3,6 +3,10 @@
 This module implements synthetic data generation and parameter recovery
 validation to ensure the Bayesian modeling pipeline can accurately recover
 known ground-truth parameters.
+
+These reports are descriptive. They cover the application's own summary models
+and are not the APGI SSOT v1.2 section 17 recovery gate, which must pass before
+any participant fitting. That gate lives in apgi-lean and apgi-framework.
 """
 
 from dataclasses import dataclass

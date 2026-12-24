@@ -39,21 +39,20 @@ class TestBayesianUtils:
         pe = acc.compute_weighted_prediction_error(
             pi_e=1.0, epsilon_e=0.5, pi_i=2.0, epsilon_i=0.1, beta=1.5
         )
-        # 1.0*0.5 + 1.5*2.0*0.1 = 0.5 + 0.3 = 0.8
-        assert pytest.approx(pe) == 0.8
+        m0 = np.sqrt(2 / np.pi)
+        drive = (0.5 - m0) + 2.0 * np.exp(1.5) * (0.1 - m0)
+        assert pytest.approx(pe) == drive
 
-        # Test single step
+        # One exact leak step from S = 0
         surprise = acc.step(1.0, 0.5, 2.0, 0.1, 1.5)
-        # dS/dt = -0/1 + 0.8 = 0.8
-        # S = 0 + 0.8*0.1 = 0.08
-        assert pytest.approx(surprise) == 0.08
+        assert pytest.approx(surprise) == (1 - np.exp(-0.1)) * drive
 
         # Test full integration
         duration = 1.0  # 10 steps
         pe_series = np.ones(10) * 0.5
         trace = acc.integrate(pe_series, pe_series, pe_series, pe_series, 1.0, duration)
         assert len(trace) == 10
-        assert np.all(trace >= 0)
+        assert np.all(np.isfinite(trace))
 
     def test_ignition_probability_calculator(self):
         """Test IgnitionProbabilityCalculator."""

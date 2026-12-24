@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+from scipy.special import ndtr
 from scipy.stats import norm
 
 from ..logging.standardized_logging import get_logger
@@ -284,6 +285,14 @@ class QuestPlusStaircase:
 
         return float(np.clip(p_detect, 1e-10, 1 - 1e-10))  # Avoid numerical issues
 
+    def _detection_probabilities(self, intensity: float) -> np.ndarray:
+        """Psychometric function at one intensity over the whole parameter grid."""
+        z = self.slope_space[None, :] * (intensity - self.threshold_space[:, None])
+        p_detect = self.parameters.guess_rate + (
+            1 - self.parameters.guess_rate - self.parameters.lapse_rate
+        ) * ndtr(z)
+        return np.asarray(np.clip(p_detect, 1e-10, 1 - 1e-10))
+
     def _likelihood(
         self, intensity: float, response: bool, threshold: float, slope: float
     ) -> float:
@@ -314,47 +323,18 @@ class QuestPlusStaircase:
         Returns:
             Expected entropy (lower is better for information gain)
         """
-        # Calculate expected posterior for each possible response
-        entropy_detected = 0.0
-        entropy_not_detected = 0.0
-        p_detected_total = 0.0
+        if self.state.posterior is None:
+            return 0.0
 
-        # Iterate over all parameter combinations
-        for i, threshold in enumerate(self.threshold_space):
-            for j, slope in enumerate(self.slope_space):
-                if self.state.posterior is not None:
-                    prior_prob = self.state.posterior[i, j]
-
-                    if prior_prob > 1e-10:  # Skip negligible probabilities
-                        # Probability of detection for this parameter combination
-                        p_detect = self._psychometric_function(intensity, threshold, slope)
-                        posterior_detected = prior_prob * p_detect
-                        posterior_not_detected = prior_prob * (1 - p_detect)
-
-                        p_detected_total += posterior_detected
-                        entropy_detected += posterior_detected * np.log(posterior_detected)
-                        entropy_not_detected += posterior_not_detected * np.log(
-                            posterior_not_detected
-                        )
-
-        # Normalize posteriors and calculate entropies
-        p_not_detected_total = 1.0 - p_detected_total
-        if p_detected_total > 1e-10:
-            entropy_detected = -entropy_detected / p_detected_total + np.log(p_detected_total)
-        else:
-            entropy_detected = 0.0
-
-        if p_not_detected_total > 1e-10:
-            entropy_not_detected = -entropy_not_detected / p_not_detected_total + np.log(
-                p_not_detected_total
-            )
-        else:
-            entropy_not_detected = 0.0
-
-        # Expected entropy
-        expected_entropy = (
-            p_detected_total * entropy_detected + p_not_detected_total * entropy_not_detected
-        )
+        p_detect = self._detection_probabilities(intensity)
+        expected_entropy = 0.0
+        for joint in (self.state.posterior * p_detect, self.state.posterior * (1 - p_detect)):
+            total = float(np.sum(joint))
+            if total <= 1e-10:
+                continue
+            mass = joint[joint > 0]
+            # total * H(joint / total)
+            expected_entropy += -float(np.sum(mass * np.log(mass))) + total * float(np.log(total))
 
         return expected_entropy
 
@@ -426,10 +406,8 @@ class QuestPlusStaircase:
         # Calculate likelihood for each parameter combination
         if self.state.posterior is None:
             return
-        for i, threshold in enumerate(self.threshold_space):
-            for j, slope in enumerate(self.slope_space):
-                likelihood = self._likelihood(intensity, response, threshold, slope)
-                self.state.posterior[i, j] *= likelihood
+        p_detect = self._detection_probabilities(intensity)
+        self.state.posterior = self.state.posterior * (p_detect if response else 1 - p_detect)
 
         # Normalize posterior
         if self.state.posterior is not None:
@@ -564,18 +542,13 @@ class QuestPlusStaircase:
             intensities = self.stimulus_space
 
         # Calculate expected detection probability for each intensity
-        detection_probs = np.zeros_like(intensities)
+        detection_probs = np.zeros(len(intensities), dtype=float)
 
         for k, intensity in enumerate(intensities):
-            prob_sum = 0.0
-            for i, threshold in enumerate(self.threshold_space):
-                for j, slope in enumerate(self.slope_space):
-                    if self.state.posterior is not None:
-                        posterior_prob = self.state.posterior[i, j]
-                        p_detect = self._psychometric_function(intensity, threshold, slope)
-                        prob_sum += posterior_prob * p_detect
-
-            detection_probs[k] = prob_sum
+            if self.state.posterior is not None:
+                detection_probs[k] = np.sum(
+                    self.state.posterior * self._detection_probabilities(intensity)
+                )
 
         return intensities, detection_probs
 
@@ -590,7 +563,10 @@ class QuestPlusStaircase:
     def save_state(self, filepath: str) -> None:
         """Save staircase state to file."""
         state_data = {
-            "parameters": self.parameters.__dict__,
+            "parameters": {
+                key: value.tolist() if isinstance(value, np.ndarray) else value
+                for key, value in self.parameters.__dict__.items()
+            },
             "participant_id": self.participant_id,
             "task_id": self.task_id,
             "state": self.state.to_dict(),
@@ -607,16 +583,22 @@ class QuestPlusStaircase:
             state_data = json.load(f)
 
         # Restore parameters
-        self.parameters = QuestPlusParameters(**state_data["parameters"])
+        parameters = dict(state_data["parameters"])
+        for key in ("threshold_prior", "slope_prior"):
+            if parameters.get(key) is not None:
+                parameters[key] = np.array(parameters[key])
+        self.parameters = QuestPlusParameters(**parameters)
         self.participant_id = state_data["participant_id"]
         self.task_id = state_data["task_id"]
 
-        # Restore state
+        # Restore state, then rebuild the grids. _initialize_prior() resets the
+        # posterior, so the saved one has to go back in afterwards.
         self.state = StaircaseState.from_dict(state_data["state"])
-
-        # Reinitialize parameter spaces and prior
+        saved_posterior = self.state.posterior
         self._initialize_parameter_spaces()
         self._initialize_prior()
+        if saved_posterior is not None:
+            self.state.posterior = saved_posterior
 
         logger.info(f"Loaded staircase state from {filepath}")
 

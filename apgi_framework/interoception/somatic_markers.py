@@ -184,6 +184,38 @@ class SomaticMarkerSystem:
         ):
             return np.ones(self.batch_size), np.zeros(self.batch_size, dtype=bool)
 
+        best_marker_indices, found_mask = self._match(context, action)
+
+        gains = np.ones(self.batch_size)
+        marker_outcomes = self.outcomes[best_marker_indices]
+        normalized_outcomes = (marker_outcomes + 1.0) / 2.0
+        calculated_gains = self.gain_range[0] + normalized_outcomes * (
+            self.gain_range[1] - self.gain_range[0]
+        )
+
+        gains[found_mask] = calculated_gains[found_mask]
+
+        return gains, found_mask
+
+    def marker_estimate(self, context: np.ndarray, action: np.ndarray) -> np.ndarray:
+        """Somatic-marker estimate M-hat in [-2, 2] for a batch; 0 where no marker matches.
+
+        The interoceptive gain is exp(beta_SM * M-hat) (SSOT v1.2, EQ-PREC-SM-1). Stored
+        outcomes lie in [-1, 1], so they are scaled by 2 onto the range of M-hat.
+        """
+        estimate = np.zeros(self.batch_size)
+        if self.num_markers == 0 or self.outcomes is None:
+            return estimate
+        indices, found = self._match(context, action)
+        estimate[found] = np.clip(2.0 * self.outcomes[indices][found], -2.0, 2.0)
+        return estimate
+
+    def _match(self, context: np.ndarray, action: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """Best stored marker per agent, and whether it is similar and strong enough."""
+        assert self.context_patterns is not None
+        assert self.action_patterns is not None
+        assert self.strengths is not None
+
         # Vectorized similarity search
         # Context sim (B, N)
         if context.ndim == 1:
@@ -211,17 +243,7 @@ class SomaticMarkerSystem:
         found_mask = (best_sims > 0.8) & (
             self.strengths[best_marker_indices] > self.retrieval_threshold
         )
-
-        gains = np.ones(self.batch_size)
-        marker_outcomes = self.outcomes[best_marker_indices]
-        normalized_outcomes = (marker_outcomes + 1.0) / 2.0
-        calculated_gains = self.gain_range[0] + normalized_outcomes * (
-            self.gain_range[1] - self.gain_range[0]
-        )
-
-        gains[found_mask] = calculated_gains[found_mask]
-
-        return gains, found_mask
+        return best_marker_indices, found_mask
 
     def _find_best_match_idx(
         self, context: np.ndarray, action: np.ndarray, similarity_threshold: float = 0.8

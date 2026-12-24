@@ -6,25 +6,25 @@
 # Core parameters for the APGI formal model
 model:
   # Timescales (in seconds)
-  tau_S: 0.5      # Surprise accumulation timescale (100-1000ms)
-  tau_theta: 30.0 # Threshold adaptation timescale (5-60s)
+  tau_S: 0.3      # Surprise accumulation timescale (200-500 ms)
+  tau_theta: 20.0 # Threshold adaptation timescale (10-30 s)
 
   # Threshold parameters
-  theta_0: 0.5    # Baseline threshold (0.1-1.0 AU)
+  theta_0: 0.35    # Baseline threshold (0.25-0.85 AU)
 
   # Sigmoid parameters
-  alpha: 10.0     # Sigmoid sharpness (1-15)
+  alpha: 5.0     # Sigmoid sharpness (2-7.5)
 
   # Sensitivities
-  gamma_M: -0.3   # Metabolic sensitivity (-0.5 to 0.5)
-  gamma_A: 0.1    # Arousal sensitivity (-0.3 to 0.3)
+  gamma_M: 0.01   # Metabolic coefficient, AU/s (fitted; placeholder)
+  gamma_A: 0.01    # Arousal coefficient, AU/s (fitted; placeholder)
 
   # Reset dynamics
-  rho: 0.7        # Reset fraction (0.3-0.9)
+  rho: 0.3        # Fraction of S retained at ignition (0.1-0.5)
 
-  # Noise strengths
-  sigma_S: 0.05
-  sigma_theta: 0.02
+  # Noise strengths (extension; the canonical v1.2 core has none)
+  sigma_S: 0.0
+  sigma_theta: 0.0
 
 # Simulation Configuration
 # ----------------------

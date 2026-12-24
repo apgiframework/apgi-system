@@ -222,7 +222,7 @@ async def get_circuit_breaker_states() -> List[CircuitBreakerState]:
     # Retrieve metrics from the global circuit breaker registry
     from datetime import datetime
 
-    from utils.circuit_breaker_utils import circuit_breaker_registry
+    from apgi_framework.utils.circuit_breaker import circuit_breaker_registry
 
     metrics = circuit_breaker_registry.get_metrics()
 

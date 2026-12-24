@@ -112,8 +112,8 @@ result = validator.validate_apgi_parameters(
     extero_precision=2.0,
     intero_precision=1.5,
     somatic_gain=1.3,
-    threshold=3.5,
-    steepness=2.0
+    threshold=0.35,
+    steepness=5.0
 )
 
 if result.is_valid:
@@ -180,8 +180,8 @@ try:
         extero_error=1.2,
         intero_error=0.8,
         somatic_gain=1.3,
-        threshold=3.5,
-        steepness=2.0
+        threshold=0.35,
+        steepness=5.0
     )
     print("✓ Configuration created successfully")
 except ConfigurationError as e:

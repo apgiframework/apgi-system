@@ -26,8 +26,8 @@ class APGIParameters:
     extero_error: float = 1.2
     intero_error: float = 0.8
     somatic_gain: float = 1.3
-    threshold: float = 3.5
-    steepness: float = 2.0
+    threshold: float = 0.35  # theta_0, SSOT v1.2 section 19
+    steepness: float = 5.0  # gamma_sig
 
     def __post_init__(self) -> None:
         """Validate parameter ranges."""
@@ -495,8 +495,8 @@ class ConfigManager:
         recommended_ranges = {
             "extero_precision": (0.1, 10.0, "1.0-3.0"),
             "intero_precision": (0.1, 10.0, "0.5-2.0"),
-            "threshold": (0.5, 10.0, "2.0-5.0"),
-            "steepness": (0.1, 10.0, "1.0-3.0"),
+            "threshold": (0.01, 10.0, "0.25-0.85"),
+            "steepness": (0.1, 10.0, "2.0-7.5"),
         }
 
         if param_name in recommended_ranges:
@@ -580,15 +580,15 @@ class ConfigManager:
                 f"Interoceptive precision must be between 0.1 and 10.0, "
                 f"but got {value}. Typical values: 0.5-2.0"
             )
-        if param_name == "threshold" and not (0.5 <= value <= 10.0):
+        if param_name == "threshold" and not (0.01 <= value <= 10.0):
             raise ConfigurationError(
-                f"Ignition threshold must be between 0.5 and 10.0, "
-                f"but got {value}. Typical values: 2.0-5.0"
+                f"Ignition threshold must be between 0.01 and 10.0, "
+                f"but got {value}. Typical values: 0.25-0.85"
             )
         if param_name == "steepness" and not (0.1 <= value <= 10.0):
             raise ConfigurationError(
                 f"Sigmoid steepness must be between 0.1 and 10.0, "
-                f"but got {value}. Typical values: 1.0-3.0"
+                f"but got {value}. Typical values: 2.0-7.5"
             )
 
     def _validate_experimental_parameter_range(self, param_name: str, value: float) -> None:

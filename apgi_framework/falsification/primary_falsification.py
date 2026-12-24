@@ -6,7 +6,7 @@ implements the core falsification testing logic with proper result objects.
 
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 import numpy as np
 from scipy import stats
@@ -64,6 +64,22 @@ class FalsificationResult:
         return None
 
 
+def association_test(
+    both: int, conscious_only: int, ignition_only: int, neither: int
+) -> Tuple[float, float]:
+    """Chi-square p-value and phi for the ignition x consciousness table.
+
+    Both are NaN when a margin is empty, because the statistic is then undefined.
+    """
+    table = np.array([[both, conscious_only], [ignition_only, neither]], dtype=float)
+    margins = np.prod(table.sum(axis=0)) * np.prod(table.sum(axis=1))
+    if margins == 0:
+        return float("nan"), float("nan")
+    p_value = float(stats.chi2_contingency(table)[1])
+    phi = float((both * neither - conscious_only * ignition_only) / np.sqrt(margins))
+    return p_value, phi
+
+
 class PrimaryFalsificationTest:
     """Primary falsification test implementation for APGI Framework.
 
@@ -71,9 +87,10 @@ class PrimaryFalsificationTest:
     without any evidence of consciousness, which would falsify the framework.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, random_seed: Optional[int] = None) -> None:
         """Initialize the primary falsification test."""
         self.logger = logging.getLogger(__name__)
+        self.rng = np.random.default_rng(random_seed)
         self.signature_thresholds = {
             "p3b_amplitude": 5.0,  # μV
             "gamma_plv": 0.3,  # Phase locking value
@@ -115,25 +132,13 @@ class PrimaryFalsificationTest:
             all_participant_data
         )
 
-        # Statistical test
-        contingency_table = [
-            [
-                analysis["consciousness_without_ignition_count"],
-                len(all_participant_data) - analysis["consciousness_without_ignition_count"],
-            ],
-            [
-                analysis["both_absent_count"],
-                analysis["ignition_without_consciousness_count"],
-            ],
-        ]
-
-        chi2_stat = None
-        p_value = None
-        try:
-            chi2_stat, p_value, _, _ = stats.chi2_contingency(contingency_table)
-        except (ValueError, RuntimeError) as e:
-            self.logger.warning(f"Chi-square test failed: {e}. Using conservative fallback.")
-            p_value = 0.5  # Conservative fallback
+        # Association between ignition and consciousness across the simulated trials
+        p_value, phi = association_test(
+            analysis["both_present_count"],
+            analysis["consciousness_without_ignition_count"],
+            analysis["ignition_without_consciousness_count"],
+            analysis["both_absent_count"],
+        )
 
         # Determine if framework is falsified
         falsified = falsification_rate > 0.1 and p_value < 0.05
@@ -144,8 +149,9 @@ class PrimaryFalsificationTest:
             framework_falsified=falsified,
             p_value=p_value,
             confidence_level=0.95,
-            effect_size=0.3,
-            statistical_power=0.8,
+            effect_size=phi,
+            statistical_power=None,
+            data_source="simulated trials; not empirical data",
             consciousness_without_ignition_rate=analysis["consciousness_without_ignition_rate"],
             ignition_without_consciousness_rate=analysis["ignition_without_consciousness_rate"],
             both_present_rate=analysis["both_present_rate"],
@@ -169,20 +175,18 @@ class PrimaryFalsificationTest:
 
         for trial in range(n_trials):
             # Simulate neural signatures
-            p3b_present = np.random.random() > 0.7
-            gamma_present = np.random.random() > 0.7
-            bold_present = np.random.random() > 0.7
-            pci_present = np.random.random() > 0.7
+            p3b_present = self.rng.random() > 0.7
+            gamma_present = self.rng.random() > 0.7
+            bold_present = self.rng.random() > 0.7
+            pci_present = self.rng.random() > 0.7
 
             # Full ignition requires all signatures
             full_ignition = p3b_present and gamma_present and bold_present and pci_present
 
             # Simulate consciousness measures
-            subjective_conscious = np.random.random() > 0.5
-            forced_choice_acc = (
-                np.random.beta(8, 4) if subjective_conscious else np.random.beta(4, 8)
-            )
-            confidence = forced_choice_acc + np.random.normal(0, 0.1)
+            subjective_conscious = self.rng.random() > 0.5
+            forced_choice_acc = self.rng.beta(8, 4) if subjective_conscious else self.rng.beta(4, 8)
+            confidence = forced_choice_acc + self.rng.normal(0, 0.1)
             confidence = np.clip(confidence, 0, 1)
 
             full_consciousness = (

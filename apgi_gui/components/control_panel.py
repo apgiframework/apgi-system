@@ -150,7 +150,7 @@ class ControlPanel:
         self.param_labels = {}
 
         parameters = [
-            ("Ignition Threshold", "baseline_threshold", 1.0, 5.0, 2.0),
+            ("Ignition Threshold", "baseline_threshold", 0.25, 0.85, 0.35),
             ("Extero Precision", "extero_precision", 0.1, 10.0, 1.0),
             ("Intero Precision", "intero_precision", 0.1, 10.0, 0.8),
             ("Arousal Level", "arousal", 0.0, 1.0, 0.0),

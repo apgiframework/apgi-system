@@ -4,7 +4,6 @@ Provides comprehensive data export capabilities for APGI system results,
 including scientific formats, statistical analysis, and visualization exports.
 """
 
-import importlib.util
 import json
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
@@ -18,24 +17,14 @@ import pandas as pd
 import scipy.io
 from numpy.typing import NDArray
 
-# Import from analysis.py file directly to avoid conflict with analysis/ package
-spec = importlib.util.spec_from_file_location(
-    "analysis_module", Path(__file__).with_name("analysis.py")
-)
-if spec is None or spec.loader is None:
-    raise ImportError("Failed to load analysis module")
-analysis_module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-spec.loader.exec_module(analysis_module)
-
-AnalysisResults = analysis_module.AnalysisResults  # type: ignore[misc]
+from .analysis.system_analyzer import AnalysisResults
 
 
 def _is_analysis_results(obj: Any) -> bool:
-    """True for an AnalysisResults instance, even one built from a re-loaded analysis.py.
+    """True for an AnalysisResults instance, even one from a separately loaded module.
 
-    ``analysis.py`` is loaded by path (it is shadowed by the ``analysis/`` package), so
-    callers can hold a class object that is not identical to ``AnalysisResults``; compare
-    structurally instead of by identity.
+    A caller that loads ``system_analyzer.py`` by path holds a class object that is not
+    identical to ``AnalysisResults``, so compare structurally as well as by identity.
     """
     return isinstance(obj, AnalysisResults) or (
         is_dataclass(obj)

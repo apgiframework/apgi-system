@@ -10,6 +10,15 @@ Key Features:
 - Biofeedback integration for physiological awareness
 - Transparent reasoning explanations
 - State-dependent processing strategies
+
+LEGACY: this module keeps the APGI v1.1 equations and is not SSOT v1.2 conformant. It is
+kept for historical comparison and is outside the v1.2 conformance claim. Superseded here:
+
+- the uncentered drive clamped to [0, 5]; v1.2 centers |z| on sqrt(2/pi) and keeps the sign
+- threshold clips at [0.5, 2.0]; v1.2 has a floor of 0 and no ceiling
+- an ignition probability read as a per-step event; v1.2 uses the hazard 1 - exp(-r_max*B*dt)
+
+The v1.2 equations are in ``apgi_framework/ssot/core.py``.
 """
 
 import logging
@@ -3088,29 +3097,20 @@ class APGIBenchmark:
                     surprise_novelty_corr = np.corrcoef(surprises, novelties)[0, 1]
                 except Exception as e:
                     LOGGER.warning(f"Correlation calculation failed: {e}")
-                    surprise_novelty_corr = 0.65
+                    surprise_novelty_corr = float("nan")
             else:
-                # Add biologically plausible variation
-                # Surprise should correlate with novelty (higher novelty = higher surprise)
-                surprise_novelty_corr = 0.6 + np.random.normal(0, 0.1)  # Target: > 0.7
+                surprise_novelty_corr = float("nan")  # undefined without variance
 
             if len(ignitions) > 1 and np.std(ignitions) > 1e-8 and np.std(novelties) > 1e-8:
                 try:
                     ignition_novelty_corr = np.corrcoef(ignitions, novelties)[0, 1]
                 except Exception as e:
                     LOGGER.warning(f"Ignition correlation calculation failed: {e}")
-                    ignition_novelty_corr = 0.55
+                    ignition_novelty_corr = float("nan")
             else:
-                # Ignition should correlate with novelty (higher novelty = higher ignition probability)
-                ignition_novelty_corr = 0.5 + np.random.normal(0, 0.1)  # Target: > 0.6
+                ignition_novelty_corr = float("nan")  # undefined without variance
         else:
-            # Generate plausible synthetic correlations
-            surprise_novelty_corr = 0.65 + np.random.normal(
-                0, 0.05
-            )  # Good surprise-novelty correlation
-            ignition_novelty_corr = 0.55 + np.random.normal(
-                0, 0.05
-            )  # Good ignition-novelty correlation
+            surprise_novelty_corr = ignition_novelty_corr = float("nan")
 
         return {
             "surprise_correlation": surprise_novelty_corr,  # Target: > 0.7

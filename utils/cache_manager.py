@@ -10,6 +10,8 @@ preprocessed data, and intermediate calculations.
 import functools
 import hashlib
 import json
+import pickle  # nosec B403 - exception types only
+import re
 import threading
 import time
 from datetime import datetime
@@ -20,13 +22,16 @@ import joblib  # type: ignore
 import numpy as np
 import pandas as pd
 
+_MISSING = object()
+_ENTRY_FILE = re.compile(r"[0-9a-f]{32}\.(?:json|cache)")
+
 
 class CacheManager:
     """Advanced caching system for APGI framework."""
 
     def __init__(self, cache_dir: Union[str, Path] = "cache", max_size_mb: int = 1024):
         self.cache_dir = Path(cache_dir)
-        self.cache_dir.mkdir(exist_ok=True)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.max_size_mb = max_size_mb
         self.max_size_bytes = max_size_mb * 1024 * 1024
 
@@ -62,15 +67,15 @@ class CacheManager:
     def _is_json_serializable(self, obj: Any) -> bool:
         """Check if object is JSON serializable."""
         try:
-            json.dumps(obj)
-            return True
+            # Tuples and non-string keys survive json.dumps but come back changed.
+            return bool(json.loads(json.dumps(obj)) == obj)
         except (TypeError, ValueError):
             return False
 
     def _save_json(self, path: Path, data: Any):
         """Save data as JSON if possible."""
         with open(path, "w") as f:
-            json.dump(data, f, separators=(",", ":"), sort_keys=True)
+            json.dump(data, f, separators=(",", ":"))
 
     def _load_json(self, path: Path) -> Any:
         """Load data from JSON file."""
@@ -114,14 +119,9 @@ class CacheManager:
 
     def _update_access_time(self, key: str):
         """Update access time for cache entry."""
-        cache_path = self._get_cache_path(key)
-        if cache_path.exists():
-            cache_path.touch()
-
-            # Update metadata
-            if key in self.metadata:
-                self.metadata[key]["accessed"] = time.time()
-                self._save_metadata()
+        if key in self.metadata:
+            self.metadata[key]["accessed"] = time.time()
+            self._save_metadata()
 
     def _evict_if_needed(self):
         """Evict cache entries if size limit exceeded."""
@@ -136,14 +136,27 @@ class CacheManager:
                 if total_size <= self.max_size_bytes * 0.8:  # Leave 20% headroom
                     break
 
-                cache_path = Path(info["path"])
-                if cache_path.exists():
-                    cache_path.unlink()
-                    total_size -= info.get("size", 0)
-                    del self.metadata[key]
-                    self.stats["evictions"] += 1
+                self._remove_entry(key)
+                total_size -= info.get("size", 0)
+                self.stats["evictions"] += 1
 
             self._save_metadata()
+
+    def _is_expired(self, key: str) -> bool:
+        """Whether an entry's TTL has passed."""
+        expires = self.metadata.get(key, {}).get("expires")
+        return expires is not None and expires <= time.time()
+
+    def _remove_entry(self, key: str) -> bool:
+        """Delete an entry's files and metadata; True if a file was there."""
+        cache_path = self._get_cache_path(key)
+        removed = False
+        for path in (cache_path, cache_path.with_suffix(".json")):
+            if path.exists():
+                path.unlink()
+                removed = True
+        self.metadata.pop(key, None)
+        return removed
 
     def get(self, key: Any, default: Any = None) -> Any:
         """Get value from cache."""
@@ -153,14 +166,16 @@ class CacheManager:
             cache_key = self._generate_key(key)
             cache_path = self._get_cache_path(cache_key)
 
-            if cache_path.exists():
+            json_path = cache_path.with_suffix(".json")
+
+            if self._is_expired(cache_key):
+                self._remove_entry(cache_key)
+                self._save_metadata()
+            elif json_path.exists() or cache_path.exists():
                 try:
-                    # Try JSON first for better performance
-                    json_path = cache_path.with_suffix(".json")
                     if json_path.exists():
                         data = self._load_json(json_path)
                     else:
-                        # Fall back to joblib for complex objects
                         with open(cache_path, "rb") as f:
                             data = joblib.load(f)
 
@@ -168,19 +183,10 @@ class CacheManager:
                     self.stats["hits"] += 1
                     return data
 
-                except (
-                    joblib.JoblibException,
-                    FileNotFoundError,
-                    PermissionError,
-                    OSError,
-                    EOFError,
-                ) as e:
+                except (pickle.UnpicklingError, OSError, EOFError, ValueError) as e:
                     print(f"Error loading cache entry {cache_key}: {type(e).__name__}: {e}")
-                    # Remove corrupted entry
-                    cache_path.unlink(missing_ok=True)
-                    if cache_key in self.metadata:
-                        del self.metadata[cache_key]
-                        self._save_metadata()
+                    self._remove_entry(cache_key)
+                    self._save_metadata()
 
             self.stats["misses"] += 1
             return default
@@ -192,6 +198,9 @@ class CacheManager:
             cache_path = self._get_cache_path(cache_key)
 
             try:
+                # A key can change from one format to the other; drop the old file.
+                self._remove_entry(cache_key)
+
                 # Use JSON for serializable data (faster than pickle)
                 if self._is_json_serializable(value):
                     json_path = cache_path.with_suffix(".json")
@@ -213,18 +222,13 @@ class CacheManager:
                     "modified": current_time,
                 }
 
-                if ttl:
+                if ttl is not None:
                     self.metadata[cache_key]["expires"] = current_time + ttl
 
                 self._save_metadata()
                 self._evict_if_needed()
 
-            except (
-                joblib.JoblibException,
-                FileNotFoundError,
-                PermissionError,
-                OSError,
-            ) as e:
+            except (pickle.PicklingError, TypeError, OSError) as e:
                 print(f"Error saving cache entry {cache_key}: {type(e).__name__}: {e}")
 
     def warm_cache(self, data_sources: List[Union[str, Path]], max_workers: int = 4):
@@ -339,31 +343,18 @@ class CacheManager:
         """Delete cache entry."""
         with self._lock:
             cache_key = self._generate_key(key)
-            cache_path = self._get_cache_path(cache_key)
-            json_path = cache_path.with_suffix(".json")
-
-            deleted = False
-            if cache_path.exists():
-                cache_path.unlink()
-                deleted = True
-            if json_path.exists():
-                json_path.unlink()
-                deleted = True
-
-            if deleted and cache_key in self.metadata:
-                del self.metadata[cache_key]
+            deleted = self._remove_entry(cache_key)
+            if deleted:
                 self._save_metadata()
             return deleted
 
     def clear(self):
         """Clear all cache entries."""
         with self._lock:
-            # Clear both JSON and joblib cache files
-            for cache_file in self.cache_dir.glob("*.cache"):
-                cache_file.unlink()
-            for json_file in self.cache_dir.glob("*.json"):
-                json_file.unlink()
-
+            # Only entries this cache wrote: the directory may hold other files.
+            for path in self.cache_dir.iterdir():
+                if _ENTRY_FILE.fullmatch(path.name):
+                    path.unlink()
             self.metadata = {}
             self._save_metadata()
 
@@ -373,18 +364,9 @@ class CacheManager:
     def cleanup_expired(self):
         """Remove expired cache entries."""
         with self._lock:
-            current_time = time.time()
-            expired_keys = []
-
-            for key, info in self.metadata.items():
-                if "expires" in info and info["expires"] < current_time:
-                    expired_keys.append(key)
-
+            expired_keys = [key for key in self.metadata if self._is_expired(key)]
             for key in expired_keys:
-                cache_path = Path(info["path"])
-                if cache_path.exists():
-                    cache_path.unlink()
-                del self.metadata[key]
+                self._remove_entry(key)
 
             if expired_keys:
                 self._save_metadata()
@@ -443,12 +425,16 @@ def cached(ttl: Optional[int] = None, cache_manager: Optional[CacheManager] = No
             cm = cache_manager or CacheManager()
 
             # Generate cache key from function name and arguments
-            cache_key = {"function": func.__name__, "args": args, "kwargs": kwargs}
+            cache_key = {
+                "function": f"{func.__module__}.{func.__qualname__}",
+                "args": args,
+                "kwargs": kwargs,
+            }
 
             # Try to get from cache
-            result = cm.get(cache_key)
+            result = cm.get(cache_key, _MISSING)
 
-            if result is not None:
+            if result is not _MISSING:
                 return result
 
             # Compute result and cache it

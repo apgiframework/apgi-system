@@ -10,6 +10,7 @@ Tests cover:
 Requirements: 11.1, 11.2, 11.3, 11.4
 """
 
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -23,6 +24,11 @@ from apgi_framework.platform_utils import (
     get_platform,
     get_resource_path,
     is_bundled,
+)
+
+needs_permission_checks = pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
+    reason="file permissions do not bind root or Windows users",
 )
 
 
@@ -153,6 +159,7 @@ class TestPermissionDeniedScenarios:
     Validates: Requirements 11.3
     """
 
+    @needs_permission_checks
     def test_read_permission_denied(self, tmp_path):
         """Test handling when file read permission is denied."""
         if sys.platform == "win32":
@@ -170,6 +177,7 @@ class TestPermissionDeniedScenarios:
             # Restore permissions for cleanup
             restricted_file.chmod(0o644)
 
+    @needs_permission_checks
     def test_write_permission_denied(self, tmp_path):
         """Test handling when file write permission is denied."""
         if sys.platform == "win32":

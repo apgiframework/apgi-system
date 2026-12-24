@@ -1,5 +1,11 @@
 # APGI Implementation Audit & Formula Specification
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the v1.1 formula list for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](SSOT-V1.2-CONFORMANCE.md).
+
 This document provides a formal validation of the APGI (Allostatic-Predictive Global Ignition) implementation within the current repository, followed by the complete mathematical formula set organized by Python implementation structure.
 
 1. IMPLEMENTATION VALIDATION & RATING

@@ -1,7 +1,13 @@
 {
   "_comment": "Single source of truth for the project's public identifiers. Edit here, then run: python scripts/sync_identifiers.py --write",
   "title": "APGI System: Allostatic Precision-Gated Ignition — testing and simulation platform",
-  "doi": "10.5281/zenodo.21632264",
+  "doi": "10.5281/zenodo.25024109",
+  "related_dois": [
+    "10.5281/zenodo.21632263",
+    "10.5281/zenodo.21632264",
+    "10.5281/zenodo.23551315"
+  ],
+  "_related_dois_note": "all versions; release v1.0; release v1.1",
   "author": {
     "family_names": "Pesochin",
     "given_names": "Dimitry",
@@ -9,7 +15,8 @@
   },
   "repository": "https://github.com/apgiframework/apgi-system",
   "related_repositories": [
-    "https://github.com/apgiframework/apgi-framework"
+    "https://github.com/apgiframework/apgi-framework",
+    "https://github.com/apgiframework/apgi-lean"
   ],
   "placeholder_orgs": [
     "your-org"

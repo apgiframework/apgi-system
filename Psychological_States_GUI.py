@@ -8,6 +8,18 @@ interactive visualizations displayed exclusively within the GUI application.
 All visualizations are rendered directly in the right panel of the application
 with no external browser dependencies, save options, or display capabilities.
 
+LEGACY: this module keeps the APGI v1.1 equations and is not SSOT v1.2 conformant. It is
+kept for historical comparison and is outside the v1.2 conformance claim. Superseded here:
+
+- the uncentered S_t = Pi_e*|z_e| + Pi_i_eff*|z_i| and its unit-slope ignition probability
+- somatic gain and state parameters from the v1.1 catalogue, which are illustrative, unfitted
+
+The v1.2 equations are in ``apgi_framework/ssot/core.py``.
+
+The dataset views (HCP-EP, OpenNeuro ds003478, Cogitate iEEG, THINGS) load no dataset. They
+draw synthetic participants from illustrative ranges written in this file, and every figure
+carries a note that says so.
+
 =============================================================================
 """
 
@@ -341,6 +353,30 @@ class StateCategory(Enum):
         return self._display_name
 
 
+SYNTHETIC_NOTE = (
+    "Illustrative synthetic values, not data from any dataset or participant. "
+    "Legacy v1.1 equations."
+)
+
+
+def mark_synthetic(fig: go.Figure) -> None:
+    """Add :data:`SYNTHETIC_NOTE` below the plot area, once."""
+    if any(getattr(a, "name", None) == "synthetic-note" for a in fig.layout.annotations):
+        return
+    fig.add_annotation(
+        name="synthetic-note",
+        text=SYNTHETIC_NOTE,
+        xref="paper",
+        yref="paper",
+        x=0.5,
+        y=0,
+        yanchor="bottom",
+        showarrow=False,
+        font=dict(size=11, color="#b00020"),
+        bgcolor="rgba(255,255,255,0.8)",
+    )
+
+
 class EmbeddedVisualizationRenderer:
     """Render Plotly visualizations for embedded display in Tkinter"""
 
@@ -413,6 +449,7 @@ class EmbeddedVisualizationRenderer:
         Returns:
             Path to the generated HTML file
         """
+        mark_synthetic(fig)
         filepath = os.path.join(self._ensure_temp_dir(), filename)
 
         # Check for offline Plotly library
@@ -3150,7 +3187,7 @@ class HCPEPAnalyzer:
             severity: "mild", "moderate", or "severe"
 
         Returns:
-            HCPEPClinicalProfile with realistic parameters
+            HCPEPClinicalProfile with synthetic values
         """
         # Severity profiles
         severity_profiles = {
@@ -3226,7 +3263,7 @@ class HCPEPAnalyzer:
         ignition_shift = symptom_sev * 0.8 - 0.4  # Range: -0.4 to 0.4
 
         return HCPEPClinicalProfile(
-            participant_id=f"HCP-EP-{np.random.randint(1000, 9999)}",
+            participant_id=f"SYNTHETIC-HCP-EP-{np.random.randint(1000, 9999)}",
             age=np.random.uniform(16, 35),
             psychosis_type=psychosis_type,
             years_since_onset=np.random.uniform(0, 5),
@@ -3355,7 +3392,7 @@ class HCPEPVisualizer:
                 )
 
             fig.update_layout(
-                title="APGI Biotype Score Distribution in HCP-EP<br>"
+                title="APGI Biotype Score Distribution: simulated early psychosis<br>"
                 "<sub>Cross-disorder APGI classifier (Innovation I-10)</sub>",
                 yaxis_title="APGI Biotype Score (0-1)",
                 xaxis_title="Psychosis Type",
@@ -3413,7 +3450,7 @@ class HCPEPVisualizer:
 
             fig.update_layout(
                 title="Precision Gating Failure vs. Threshold Dysregulation<br>"
-                "<sub>Across treatment groups in HCP-EP</sub>",
+                "<sub>Across simulated treatment groups</sub>",
                 xaxis_title="Precision Gating Failure (0-1)",
                 yaxis_title="Threshold Dysregulation (0-1)",
                 template="plotly_white",
@@ -3493,7 +3530,7 @@ class HCPEPVisualizer:
 
             fig.update_layout(
                 title="PANSS Symptom Severity vs. Connectivity Disruption<br>"
-                "<sub>HCP-EP sample showing structure-symptom relationships</sub>",
+                "<sub>Simulated structure-symptom relationships</sub>",
                 xaxis_title="Symptom Severity (0-1)",
                 yaxis_title="Connectivity Disruption (0-1)",
                 template="plotly_white",
@@ -3550,7 +3587,7 @@ class HCPEPVisualizer:
 
             fig.update_layout(
                 title="APGI Biotype Score vs. Cognitive Impairment<br>"
-                "<sub>Treatment response prediction in HCP-EP</sub>",
+                "<sub>Simulated treatment response</sub>",
                 xaxis_title="APGI Biotype Score (0-1)",
                 yaxis_title="Cognitive Impairment (0-1)",
                 template="plotly_white",
@@ -3804,7 +3841,7 @@ class OpenNeuroDS003478Analyzer:
         aperiodic_mean = (aperiodic_eo + aperiodic_ec) / 2.0
 
         return OpenNeuroDS003478Profile(
-            participant_id=f"ds003478-{group}-{np.random.randint(1000, 9999)}",
+            participant_id=f"SYNTHETIC-ds003478-{group}-{np.random.randint(1000, 9999)}",
             group=group,
             age=np.random.uniform(*self.age_range),
             sex=np.random.choice(["M", "F"]),
@@ -4006,7 +4043,7 @@ class OpenNeuroDS003478Visualizer:
 
             fig.update_layout(
                 title="MDD vs. Healthy Controls: EEG Spectral Measures<br>"
-                "<sub>OpenNeuro ds003478 - APGI Innovation I-30</sub>",
+                "<sub>Simulated participants - APGI Innovation I-30</sub>",
                 height=700,
                 showlegend=True,
                 template="plotly_white",
@@ -4447,7 +4484,7 @@ class iEEGConsciousnessAnalyzer:
             orientation_factor = 1.15
 
         return iEEGConsciousnessState(
-            patient_id=f"sub-{np.random.randint(1, 39):02d}",
+            patient_id=f"SYNTHETIC-{np.random.randint(1, 39):02d}",
             stimulus_category=category,
             stimulus_duration=stimulus_duration,
             stimulus_orientation=stimulus_orientation,
@@ -4608,7 +4645,7 @@ class iEEGConsciousnessVisualizer:
 
             fig.update_layout(
                 title=f"GNW vs. IIT Predictions: {stimulus_category.capitalize()}<br>"
-                f"<sub>Cogitate Consortium DS-09 iEEG Data</sub>",
+                f"<sub>Simulated values for the Cogitate iEEG design</sub>",
                 height=500,
                 showlegend=True,
                 template="plotly_white",
@@ -5825,7 +5862,7 @@ class APGIVisualizerGUI:
             self.root: tk.Tk = tk.Tk()
         else:
             self.root = root
-        self.root.title("APGI Psychological States Visualizer - Enhanced GUI")
+        self.root.title("APGI Psychological States Visualizer - Legacy v1.1")
         self.root.geometry("1400x900")
 
         # Initialize theme manager

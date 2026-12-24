@@ -14,9 +14,8 @@ from .cross_species_validation import CrossSpeciesValidator
 from .threshold_detection_paradigm import ThresholdDetectionSystem
 
 
-# Mock classes for testing
 class HypothesisDesigner:
-    """Mock hypothesis designer for testing purposes."""
+    """Records a hypothesis with its design. A design is valid when both are present."""
 
     def __init__(self) -> None:
         self.design_id: Optional[str] = None
@@ -24,7 +23,9 @@ class HypothesisDesigner:
 
     def create_design(self, hypothesis_data: Dict[str, Any]) -> Dict[str, Any]:
         self.design_id = f"research_{hash(str(hypothesis_data)) % 10000:04d}"
-        self.design_valid = True
+        self.design_valid = bool(
+            hypothesis_data.get("hypothesis") and hypothesis_data.get("experiment_design")
+        )
         return {
             "design_id": self.design_id,
             "design_valid": self.design_valid,

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Virtual Metabolic Layer provides biophysically-grounded ATP flux estimation for the APGI system using Neural Mass Models (NMMs). It replaces order-of-magnitude κ (kappa) estimates with detailed calculations based on glutamate recycling costs, ion pumping requirements, and neural population dynamics.
+The Virtual Metabolic Layer provides biophysically-grounded ATP flux estimation for the APGI system using Neural Mass Models (NMMs). It estimates the ATP cost of a modelled ignition from glutamate recycling, ion pumping and neural population dynamics. The κ (kappa) values it returns are model estimates. APGI SSOT v1.2 gives κ no value, and nothing here calibrates it.
 
 ## Key Components
 
@@ -41,10 +41,11 @@ ATP_total = ATP_glutamate + ATP_NaK + ATP_Ca + ATP_baseline + ATP_propagation
 
 ### 3. Kappa (κ) Computation
 
-The κ value represents metabolic cost per bit of information, normalized by the Landauer limit:
+κ is the metabolic cost per bit, in ATP per bit. It is reported beside a separate, dimensionless consistency check, the erasure ratio R_L:
 
 ```text
-κ = ATP_total / (bits × kT × ln(2))
+κ   = ATP_total / bits
+R_L = ATP_total × ΔG_ATP / (bits × k_B T ln 2)      with ΔG_ATP = 8.3e-20 J, T = 310 K
 ```
 
 Where:
@@ -53,7 +54,7 @@ Where:
 - `bits`: Information content of the broadcast
 - `kT ln(2)`: Landauer limit (~0.018 eV at 37°C)
 
-For biological systems, κ is typically ~10^6 to 10^7 (millions of times the theoretical minimum).
+R_L must be at least 1. It is not κ. SSOT v1.2 retires the energetic claim if calibrated κ falls outside 10 to 10^4 ATP per bit; this model's κ depends on an assumed information content and lies far above that band, so it can't be used as evidence either way.
 
 ### 4. Integrated Metabolic System
 
@@ -77,7 +78,7 @@ kappa = estimate_kappa_for_ignition(
     workspace_content=np.random.randn(256),
     ignition_duration_ms=300.0,
 )
-print(f"κ = {kappa:.2e}")  # Output: ~10^13
+print(f"κ = {kappa:.2e}")  # ATP per bit, uncalibrated
 ```
 
 ### Full Virtual Metabolic Layer
@@ -99,7 +100,7 @@ ignition_cost = vml.compute_ignition_cost(
     ignition_duration_ms=300.0,
 )
 
-print(f"κ = {ignition_cost['kappa_landauer']:.2e}")
+print(f"κ = {ignition_cost['kappa_atp_per_bit']:.2e}")
 print(f"ATP total = {ignition_cost['atp_total']:.2e}")
 ```
 
@@ -202,33 +203,32 @@ The `IntegratedMetabolicSystem` updates both:
 1. Traditional `MetabolicBudget` (simplified energy units)
 2. VML-based ATP tracking (biophysical units)
 
-This allows backward compatibility while providing more accurate κ values.
+Without a declared `static_kappa` the κ methods return `None`.
 
 ## Example: Ignition Cost Breakdown
 
-For a typical Global Ignition event:
+The full-layer example above prints values of this size. The content is
+`np.random.default_rng(0).normal(size=256)`:
 
 ```text
-Ignition Signal: 3.5
-Threshold: 2.0
-Signal Excess: 1.5
-Workspace Content: 256 dimensions
-Duration: 300 ms
+Ignition signal: 3.5    Threshold: 2.0    Excess: 1.5    Duration: 300 ms
 
-ATP Cost Breakdown:
-- Glutamate recycling: 1.20e+16 ATP (33%)
-- Na+/K+ pumping: 1.80e+16 ATP (50%)
-- Ca2+ pumping: 1.80e+14 ATP (0.5%)
-- Baseline: 3.00e+15 ATP (8%)
-- Propagation: 3.00e+15 ATP (8%)
-- Total: 3.60e+16 ATP
+ATP
+- Baseline:                 3.0e+13  (83%)
+- Propagation and overhead: 6.0e+12  (17%)
+- Glutamate recycling:      6.4e+09
+- Na+/K+ pumping:           1.1e+05
+- Ca2+ pumping:             3.2e+03
+- Total:                    3.6e+13
 
-Information Metrics:
-- Bits broadcast: ~128-256
-- Vesicles released: ~3×10^5
-
-κ = 2.56×10^13 (~25 million × Landauer limit)
+Information
+- Bits broadcast:           16.2
+- κ:                        2.2e+12 ATP per bit (uncalibrated)
+- Erasure ratio R_L:        6.2e+13
 ```
+
+Baseline metabolism dominates, and the bit count is an assumption of the model. Treat κ here as a
+worked example of the arithmetic, not as a measurement.
 
 ## API Reference
 
@@ -276,7 +276,8 @@ ATP consumption calculation.
 
 - `compute_atp_flux(...)`: ATP flux components
 - `compute_ignition_cost(...)`: Total ignition cost
-- `compute_kappa(atp_total, bits, consider_landauer)`: κ value
+- `compute_kappa(atp_total, bits)`: κ in ATP per bit
+- `compute_erasure_ratio(atp_total, bits)`: R_L
 - `get_summary_stats()`: Statistics
 
 #### `VirtualMetabolicLayer`
@@ -287,7 +288,7 @@ Main interface combining NMM and ATP calculation.
 
 - `simulate_neural_activity(input_drive, duration_ms)`: Run simulation
 - `compute_ignition_cost(signal, threshold, content, duration)`: Ignition cost
-- `get_dynamic_kappa(use_recent_average)`: Current κ value
+- `get_dynamic_kappa(use_recent_average)`: κ in ATP per bit, or `None` before the first ignition
 - `get_metabolic_state()`: State summary
 - `reset()`: Reset all state
 
@@ -298,7 +299,7 @@ Integration with APGI metabolic budget.
 **Methods:**
 
 - `update(ignition_occurred, ignition_signal, threshold, ...)`: Main update
-- `get_current_kappa(use_recent_average)`: Current κ
+- `get_current_kappa(use_recent_average)`: κ in ATP per bit, or `None` when undeclared
 - `compute_ignition_cost_estimate(...)`: Cost prediction
 - `get_metabolic_summary()`: Full summary
 

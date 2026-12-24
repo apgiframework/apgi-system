@@ -150,8 +150,8 @@ Configuration files are saved in JSON format with the following structure:
     "extero_error": 1.2,
     "intero_error": 0.8,
     "somatic_gain": 1.3,
-    "threshold": 3.5,
-    "steepness": 2.0
+    "threshold": 0.35,
+    "steepness": 5.0
   },
   "experimental_config": {
     "n_trials": 1000,

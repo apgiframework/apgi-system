@@ -54,7 +54,7 @@ class NeuralSignatureProfile:
     pupil_latency: float = 0.0  # ms
 
     # APGI parameters
-    threshold: float = 3.5
+    threshold: float = 0.35  # AU
     intero_precision: float = 1.5
     extero_precision: float = 2.0
     somatic_gain: float = 1.2
@@ -238,7 +238,7 @@ class DisorderClassification:
             microstate_transitions=microstate_data.get("transitions", 0.0),
             pupil_dilation_intero=pupil_data.get("dilation_intero", 0.0),
             pupil_latency=pupil_data.get("latency", 0.0),
-            threshold=apgi_params.get("threshold", 3.5),
+            threshold=apgi_params.get("threshold", 0.35),
             intero_precision=apgi_params.get("intero_precision", 1.5),
             extero_precision=apgi_params.get("extero_precision", 2.0),
             somatic_gain=apgi_params.get("somatic_gain", 1.2),
@@ -599,42 +599,42 @@ class DisorderClassification:
         """
         signatures = {
             DisorderType.GAD: {
-                "threshold": 2.5,  # Lower threshold
+                "threshold": 0.25,  # Lower threshold
                 "intero_precision": 2.5,  # Elevated interoceptive precision
                 "p3b_amplitude_intero": 8.0,  # Enhanced interoceptive P3b
                 "gamma_coherence": 0.6,  # Elevated gamma synchrony
                 "description": "Chronic low threshold with elevated interoceptive precision",
             },
             DisorderType.PANIC: {
-                "threshold": 2.0,  # Very low threshold
+                "threshold": 0.20,  # Very low threshold
                 "intero_precision": 3.0,  # Highly elevated interoceptive precision
                 "p3b_amplitude_intero": 10.0,  # Very high interoceptive P3b
                 "somatic_gain": 2.0,  # Strong somatic bias
                 "description": "Catastrophic interoceptive ignition with extreme somatic bias",
             },
             DisorderType.SOCIAL_ANXIETY: {
-                "threshold": 2.8,  # Moderately low threshold
+                "threshold": 0.28,  # Moderately low threshold
                 "intero_precision": 2.0,  # Moderately elevated interoceptive precision
                 "p3b_amplitude_extero": 7.0,  # Enhanced social stimulus P3b
                 "somatic_gain": 1.8,  # Elevated somatic bias for social contexts
                 "description": "Context-specific threshold lowering for social stimuli",
             },
             DisorderType.DEPRESSION: {
-                "threshold": 4.5,  # Elevated threshold
+                "threshold": 0.45,  # Elevated threshold
                 "intero_precision": 0.8,  # Reduced interoceptive precision
                 "p3b_amplitude_extero": 3.0,  # Blunted P3b
                 "somatic_gain": 0.5,  # Reduced somatic bias
                 "description": "Elevated threshold with blunted interoceptive processing",
             },
             DisorderType.PTSD: {
-                "threshold": 2.0,  # Low threshold for trauma cues
+                "threshold": 0.20,  # Low threshold for trauma cues
                 "intero_precision": 2.8,  # Elevated interoceptive precision
                 "p3b_amplitude_intero": 9.0,  # Enhanced P3b to trauma-related interoception
                 "somatic_gain": 2.5,  # Very strong trauma-specific somatic markers
                 "description": "Trauma-specific threshold lowering with strong somatic markers",
             },
             DisorderType.CONTROL: {
-                "threshold": 3.5,  # Normal threshold
+                "threshold": 0.35,  # Normal threshold
                 "intero_precision": 1.5,  # Normal interoceptive precision
                 "p3b_amplitude_intero": 5.0,  # Normal P3b
                 "somatic_gain": 1.2,  # Normal somatic bias
@@ -658,7 +658,7 @@ class DisorderClassification:
 
         # Compute z-scores (simplified - would use actual normative data in practice)
         z_scores = {
-            "threshold": (profile.threshold - float(control_sig["threshold"])) / 0.5,
+            "threshold": (profile.threshold - float(control_sig["threshold"])) / 0.05,
             "intero_precision": (profile.intero_precision - float(control_sig["intero_precision"]))
             / 0.3,
             "p3b_amplitude_intero": (

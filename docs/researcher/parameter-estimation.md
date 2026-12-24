@@ -1,5 +1,11 @@
 # APGI Framework Parameter Estimation Pipeline
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the earlier estimation plan (the registered design is in `apgi_framework/protocols/`) for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](../technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](../SSOT-V1.2-CONFORMANCE.md).
+
 The APGI Framework enables rapid, individualized quantification of key computational parameters—baseline ignition threshold (θ₀), interoceptive precision (Πᵢ), and somatic bias (β)—using a standardized 45–60 minute protocol combining behavioral tasks, high-density EEG (128+ channels), and pupillometry. All tasks are adaptive, computerized, and optimized for clinical feasibility.
 
 ## Extraction of Core APGI Parameters from EEG and Behavior (<1 Hour)
@@ -60,13 +66,13 @@ Estimation:
 All behavioral and neural data are jointly fit within a hierarchical Bayesian framework (Stan/PyMC3). The model incorporates:
 
 Surprise accumulation:
-dSₜ/dt = –Sₜ/τ + f(Πₑ·|εₑ|, β·Πᵢ·|εᵢ|)
+Sₜ = (1 – λ_S)·Sₜ₋₁ + λ_S·[Πₑ_rel(|zₑ| – m₀) + Πᵢ_rel(|zᵢ| – m₀)], λ_S = 1 – exp(–dt/τ_S)
 
 Ignition probability:
-Bₜ = σ(α(Sₜ – θₜ))
+Bₜ = σ(γ_sig(Sₜ – θ_eff))
 
 Output: Individualized θ₀, Πᵢ, and β estimates with 95% credible intervals.
-Reliability: Test–retest ICC > 0.75 over 1 week (validated in pilot N = 40).
+Reliability target: test–retest ICC > 0.75 over 1 week. No pilot result is available in this repository.
 
 ### Parameter Recovery Study (In Silico Validation)
 

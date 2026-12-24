@@ -283,7 +283,7 @@ jobs:
             
       - name: Run pip-audit dependency check
         run: |
-          # Advisory, as in security.yml: the known findings (ecdsa, python-jose) have no fix yet
+          # Advisory, as in security.yml: the known findings (pillow, CVE-2026-137940) have no fix yet
           pipx run pip-audit -r requirements.lock --no-deps --disable-pip \
             || echo "::warning::pip-audit reported vulnerable dependencies"
       

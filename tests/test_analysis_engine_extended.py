@@ -184,8 +184,11 @@ class TestAnalysisEngineCorrelationAnalysis:
 
         stats, p_values, effect_sizes, conf_intervals = engine._correlation_analysis(data, {})
 
-        assert "correlation_matrix" in stats
-        assert "col1" in stats["correlation_matrix"]
+        expected = data["col1"].corr(data["col2"])
+        assert stats["col1_vs_col2_pearson"]["correlation"] == pytest.approx(expected)
+        assert stats["col1_vs_col2_pearson"]["n"] == 100
+        pairs = {"col1_vs_col2", "col1_vs_col3", "col2_vs_col3"}
+        assert {key.rsplit("_", 1)[0] for key in stats} == pairs
 
 
 class TestAnalysisEngineSummarizeData:

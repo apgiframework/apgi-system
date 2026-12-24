@@ -174,7 +174,8 @@ class CalibratedVirtualMetabolicLayer(VirtualMetabolicLayer):
             - atp_static: c_2 component (baseline maintenance)
             - c_1_used: c_1 value used in calculation
             - c_2_used: c_2 value used in calculation
-            - kappa_landauer: Thermodynamic efficiency ratio
+            - kappa_atp_per_bit: κ, ATP per bit (uncalibrated model estimate)
+            - erasure_ratio: R_L, energy over the Landauer bound
             - bits_broadcast: Estimated information content
         """
         if not use_calibrated or self.c_1 == 0 or self.c_2 == 0:
@@ -206,12 +207,9 @@ class CalibratedVirtualMetabolicLayer(VirtualMetabolicLayer):
         atp_static = self.c_2 * ignition_duration_ms * n_neurons
         atp_total = atp_dynamic + atp_static
 
-        # Compute κ (Landauer-normalized efficiency)
-        # Use parent class ATP calculator for consistency
         kappa = self.atp_calculator.compute_kappa(
             atp_total=atp_total,
             bits_processed=bits_content,
-            consider_landauer=True,
         )
 
         result = {
@@ -230,8 +228,8 @@ class CalibratedVirtualMetabolicLayer(VirtualMetabolicLayer):
             "duration_ms": ignition_duration_ms,
             "workspace_neurons": n_neurons,
             "bits_broadcast": float(bits_content),
-            "kappa_landauer": float(kappa),
-            "atp_per_bit": float(atp_total / bits_content) if bits_content > 0 else 0.0,
+            "kappa_atp_per_bit": kappa,
+            "erasure_ratio": self.atp_calculator.compute_erasure_ratio(atp_total, bits_content),
             "calibration_source": self.coefficients.calibration_source,
             "temporal_resolution_ms": self.coefficients.temporal_resolution_ms,
         }
@@ -278,7 +276,7 @@ class CalibratedVirtualMetabolicLayer(VirtualMetabolicLayer):
             calibrated["atp_total"] / generic["atp_total"] if generic["atp_total"] > 0 else 0.0
         )
 
-        kappa_diff = calibrated["kappa_landauer"] - generic.get("kappa_landauer", 0)
+        kappa_diff = calibrated["kappa_atp_per_bit"] - generic["kappa_atp_per_bit"]
 
         return {
             "calibrated": calibrated,
@@ -316,7 +314,7 @@ class CalibratedVirtualMetabolicLayer(VirtualMetabolicLayer):
         # Add computation statistics if available
         if self._calibrated_computations:
             atp_totals = [c["atp_total"] for c in self._calibrated_computations]
-            kappas = [c["kappa_landauer"] for c in self._calibrated_computations]
+            kappas = [c["kappa_atp_per_bit"] for c in self._calibrated_computations]
 
             summary["recent_computations"] = {
                 "count": len(self._calibrated_computations),

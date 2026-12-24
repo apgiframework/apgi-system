@@ -21,6 +21,7 @@ from apgi_framework.neural.macroscale.large_scale_networks import LargeScaleNetw
 from apgi_framework.neural.oscillations import OscillationEngine
 from apgi_framework.platform_utils import get_resource_path
 from apgi_framework.self_model import CoherenceMaintenance, MinimalSelf, NarrativeSelf
+from apgi_framework.ssot import core as ssot
 from apgi_framework.thermodynamic import EntropyTracker, MetabolicBudget
 
 
@@ -99,7 +100,7 @@ class APGISystem:
         self.precision = PrecisionWeighting(self.config)
 
         # Interoception
-        self.body_model = BodyModel(self.config)
+        self.body_model = BodyModel(self.config, rng=self._rng)
         self.allostasis = AllostaticRegulator(self.config)
         self.somatic_markers = SomaticMarkerSystem(self.config)
 
@@ -131,8 +132,82 @@ class APGISystem:
                 subsystem, SubsystemProtocol
             ), f"Subsystem '{name}' does not satisfy SubsystemProtocol at runtime."
 
+        self._reset_error_statistics()
+
         # Initialize VP-15 validation protocol
         self.vp15 = VP15ValidationProtocol(self.config)
+
+    def _reset_error_statistics(self) -> None:
+        """Predictions at 0 and EMA error statistics at mean 0, variance 1 (EQ-EMA-1/2)."""
+        self._extero_prediction: Any = 0.0
+        self._error_mean: Dict[str, Any] = {"e": 0.0, "i": 0.0}
+        self._error_variance: Dict[str, Any] = {"e": 1.0, "i": 1.0}
+
+    def _extero_error(self, predictor_input: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Signed exteroceptive error x - x_hat, shape (B, D) (EQ-ERR-1)."""
+        if np.shape(self._extero_prediction) != np.shape(predictor_input):
+            self._extero_prediction = np.zeros_like(predictor_input, dtype=np.float64)
+        return np.atleast_2d(predictor_input - self._extero_prediction).astype(np.float64)
+
+    def _precision_from_past_errors(self, context: Any) -> Dict[str, float]:
+        """Precision from the EMA variance of earlier errors only.
+
+        The current error enters these statistics in ``_observe_errors``, after the
+        ignition decision, and never enters the z-score reference windows of
+        ``IgnitionThreshold``: the two estimators are separate.
+        """
+        return self.precision.update(
+            extero_error_variance=float(np.mean(self._error_variance["e"])),
+            intero_error_variance=float(np.mean(self._error_variance["i"])),
+            context=context,
+        )
+
+    def _gate_ignition(
+        self,
+        extero_error: NDArray[np.float64],
+        intero_error: NDArray[np.float64],
+        precision_info: Dict[str, float],
+        predictor_input: NDArray[np.float64],
+        action: Any,
+    ) -> Any:
+        """Run the ignition gate, applying exp(beta_SM * M_hat) to Pi_i once."""
+        beta_sm = self.config.get("precision", {}).get("intero_somatic_beta", 0.5)
+        marker = self.somatic_markers.marker_estimate(context=predictor_input, action=action)
+        ignited, info = self.ignition_threshold.compute_ignition_signal(
+            extero_error=extero_error,
+            extero_precision=np.atleast_1d(np.asarray(precision_info["exteroceptive"], float)),
+            intero_error=np.atleast_2d(np.asarray(intero_error, float)),
+            intero_precision=np.atleast_1d(np.asarray(precision_info["interoceptive"], float)),
+            somatic_marker_gain=np.atleast_1d(ssot.somatic_gain(beta_sm, marker)),
+            current_time=self.time,
+        )
+        self._observe_errors(extero_error, intero_error, precision_info)
+        return ignited, info
+
+    def _observe_errors(
+        self,
+        extero_error: NDArray[np.float64],
+        intero_error: NDArray[np.float64],
+        precision_info: Dict[str, float],
+    ) -> None:
+        """Step 14: feed this step's errors into the EMA statistics and the prediction."""
+        dt_s = self.timestep_ms / 1000.0
+        for channel, error, window in (
+            ("e", extero_error, ssot.CORE_DEFAULTS["T_e"]),
+            ("i", intero_error, ssot.CORE_DEFAULTS["T_i"]),
+        ):
+            mean, variance = self._error_mean[channel], self._error_variance[channel]
+            if np.ndim(mean) and np.shape(mean) != np.shape(error):
+                mean, variance = 0.0, 1.0
+            self._error_mean[channel], self._error_variance[channel] = ssot.ema_update(
+                mean, variance, error, ssot.ema_alpha(dt_s, window)
+            )
+        eta = self.config.get("precision", {}).get("eta_pred_e", 0.0)
+        if eta:
+            step = eta * precision_info["exteroceptive"] * extero_error
+            self._extero_prediction = self._extero_prediction + step.reshape(
+                np.shape(self._extero_prediction)
+            )
 
     def _build_subsystem_protocol_adapters(self) -> Dict[str, SubsystemProtocol]:
         """Wrap heterogeneous subsystem APIs behind the SubsystemProtocol contract."""
@@ -268,11 +343,8 @@ class APGISystem:
         extero_variance = extero_mean_error**2
         intero_variance = intero_mean_error**2
 
-        precision_info = self.precision.update(
-            extero_error_variance=extero_variance,
-            intero_error_variance=intero_variance,
-            context=context,
-        )  # type: ignore[call-arg, func-returns-value]
+        gate_extero_error = self._extero_error(predictor_input)
+        precision_info = self._precision_from_past_errors(context)
 
         # 5. Generate action policies and execute Active Inference
         # available_actions can be passed here or generated internally by motor_planner
@@ -285,54 +357,13 @@ class APGISystem:
             actions=None,
         )
 
-        # 6. Somatic marker retrieval limits evaluation to the winning action
-        somatic_gain, marker_found = self.somatic_markers.retrieve(
-            context=predictor_input, action=ai_action
-        )
-
-        # Sigmoid-modulated effective interoceptive precision (APGI Eq. 2.2)
-        M_0 = 0.0  # neutral baseline
-        beta = self.config.get("precision", {}).get("intero_somatic_beta", 1.0)
-        Pi_i_baseline = precision_info["interoceptive"]
-        sigmoid_M = 1.0 / (1.0 + np.exp(-(somatic_gain - M_0)))
-        effective_intero_precision = Pi_i_baseline * (1.0 + beta * sigmoid_M)
-
-        # 7. Ignition threshold computation
-        # Get actual exteroceptive prediction errors from predictor
-        predictor_errors = self.predictor.get_prediction_errors()
-        extero_error: float | NDArray[np.floating] = predictor_errors.get(  # type: ignore[attr-defined]
-            "exteroceptive", np.zeros(len(extero_input))
-        )
-
-        # Ensure extero_error has correct shape and type
-        if isinstance(extero_error, (int, float)):
-            extero_error = np.array([extero_error], dtype=np.float64)
-        elif isinstance(extero_error, np.ndarray) and extero_error.shape != predictor_input.shape:
-            # Fallback to computed prediction error if predictor output is malformed
-            prediction = prediction_results.get("prediction", np.zeros_like(predictor_input)) if isinstance(prediction_results, dict) else np.zeros_like(predictor_input)  # type: ignore[attr-defined]
-            extero_error = predictor_input - prediction
-
-        # Ensure proper shape and dtype for ignition computation
-        if isinstance(extero_error, np.ndarray):
-            if extero_error.ndim == 1:
-                extero_error = extero_error.reshape(1, -1)
-            extero_error = extero_error.astype(np.float64)
-        else:
-            extero_error = np.array([extero_error], dtype=np.float64)
-
-        intero_error = body_info["prediction_error"]
-
-        ignition_occurred, ignition_info = self.ignition_threshold.compute_ignition_signal(
-            extero_error=extero_error,  # type: ignore
-            extero_precision=(
-                np.array([precision_info["exteroceptive"]])
-                if isinstance(precision_info["exteroceptive"], (int, float))
-                else precision_info["exteroceptive"]
-            ),
-            intero_error=intero_error,
-            intero_precision=effective_intero_precision,
-            somatic_marker_gain=somatic_gain,
-            current_time=self.time,
+        # 6-7. Somatic gain and ignition gate
+        ignition_occurred, ignition_info = self._gate_ignition(
+            extero_error=gate_extero_error,
+            intero_error=body_info["prediction_error"],
+            precision_info=precision_info,
+            predictor_input=predictor_input,
+            action=ai_action,
         )
 
         # Convert array to scalar for boolean checks
@@ -407,7 +438,7 @@ class APGISystem:
 
         # 12. Oscillations
         osc_modulation = {"gamma": 2.0 if ignition_scalar else 1.0}
-        osc_info = self.oscillations.generate(modulation=osc_modulation)
+        osc_info = self.oscillations.generate(dt, modulation=osc_modulation)
 
         # 13. Entropy tracking
         entropy_info = self.entropy.update(num_spikes=0, ignition=ignition_scalar, dt=dt)
@@ -502,7 +533,7 @@ class APGISystem:
         # 1 & 12 Parallel: Body model and Neural Oscillations
         results = await asyncio.gather(
             asyncio.to_thread(self.body_model.update, dt),
-            asyncio.to_thread(self.oscillations.generate),  # type: ignore[attr-defined]
+            asyncio.to_thread(self.oscillations.generate, dt),  # type: ignore[attr-defined]
         )
         body_info, osc_info = results
 
@@ -666,36 +697,17 @@ class APGISystem:
         extero_variance = extero_mean_error**2
         intero_variance = intero_mean_error**2
 
-        # Use scalar variances for precision.update
-        precision_info = self.precision.update(
-            extero_error_variance=extero_variance,
-            intero_error_variance=intero_variance,
-            context=context,
-        )
+        gate_extero_error = self._extero_error(predictor_input)
+        precision_info = self._precision_from_past_errors(context)
 
         ai_action, ai_info = self.active_inference.step(observation=extero_input)
 
-        somatic_gain, _ = self.somatic_markers.retrieve(context=predictor_input, action=ai_action)
-        beta = self.config.get("precision", {}).get("intero_somatic_beta", 1.0)
-        sigmoid_M = 1.0 / (1.0 + np.exp(-(somatic_gain)))
-        effective_intero_precision = precision_info["interoceptive"] * (1.0 + beta * sigmoid_M)
-
-        # Get extero error from prediction results
-        if isinstance(errors, list):
-            extero_error = errors[0] if len(errors) > 0 else np.zeros(len(predictor_input))
-        else:
-            extero_error = errors.get("exteroceptive", np.zeros(len(predictor_input)))
-
-        # Convert extero_precision to array for compute_ignition_signal
-        extero_precision_array = np.full_like(extero_error, precision_info["exteroceptive"])
-
-        ignition_occurred, ignition_info = self.ignition_threshold.compute_ignition_signal(
-            extero_error=np.asarray(extero_error),
-            extero_precision=extero_precision_array,
+        ignition_occurred, ignition_info = self._gate_ignition(
+            extero_error=gate_extero_error,
             intero_error=body_info["prediction_error"],
-            intero_precision=effective_intero_precision,
-            somatic_marker_gain=somatic_gain,
-            current_time=self.time,
+            precision_info=precision_info,
+            predictor_input=predictor_input,
+            action=ai_action,
         )
 
         conflict_divisor = self.config.get("system", {}).get("conflict_divisor", 20.0)
@@ -780,6 +792,7 @@ class APGISystem:
 
     def reset(self) -> None:
         """Reset all subsystems."""
+        self._reset_error_statistics()
         if hasattr(self.active_inference, "reset"):
             self.active_inference.reset()
         if hasattr(self.predictor, "reset"):
@@ -910,14 +923,11 @@ class APGISystem:
             },
             "neural": {
                 "networks": self.networks.get_connectivity(),
-                "oscillations": self.oscillations.update(self.time),
+                "oscillations": self.oscillations.get_activity(),
             },
             "history": self.history,
-            "performance": (
-                self.performance_monitor.get_recent_metrics(1)[0]
-                if hasattr(self.performance_monitor, "get_recent_metrics")
-                else {}
-            ),
+            # Empty until the first step has been timed
+            "performance": next(iter(self.performance_monitor.get_recent_metrics(1)), {}),
         }
 
     def get_state_summary(self) -> Dict[str, Any]:

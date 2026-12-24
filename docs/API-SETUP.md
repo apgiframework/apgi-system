@@ -64,7 +64,7 @@ api/
 
 - **PyJWT 2.8.0** - JWT token handling
 - **passlib[bcrypt] 1.7.4** - Password hashing
-- **python-jose[cryptography] 3.3.0** - JWT and cryptography
+- **cryptography >= 42.0** - Cryptographic primitives
 
 ### Testing
 

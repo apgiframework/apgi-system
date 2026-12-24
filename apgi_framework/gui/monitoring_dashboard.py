@@ -56,7 +56,9 @@ class LiveEEGMonitor:
         Args:
             parent_frame: Parent tkinter frame
         """
-        self.frame = ttk.LabelFrame(parent_frame, text="EEG Monitoring", padding=10)
+        self.frame = ttk.LabelFrame(
+            parent_frame, text="EEG Monitoring (simulated signals)", padding=10
+        )
         self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Create main container
@@ -310,13 +312,6 @@ class LiveEEGMonitor:
         # Update GUI in main thread
         self.frame.after(0, self.update_signal_quality, quality_score, artifact_rate)
 
-        # Simulate neural signature detection
-        if np.random.random() < 0.1:  # 10% chance of detection
-            p3b_amp = np.random.normal(5.0, 2.0)  # Simulated P3b
-            hep_amp = np.random.normal(3.0, 1.5)  # Simulated HEP
-            self.frame.after(0, self.update_p3b, p3b_amp)
-            self.frame.after(0, self.update_hep, hep_amp)
-
     def _update_loop(self) -> None:
         """GUI update loop."""
         while self.is_monitoring and not self.stop_event.is_set():
@@ -378,7 +373,9 @@ class PupillometryMonitor:
         Args:
             parent_frame: Parent tkinter frame
         """
-        self.frame = ttk.LabelFrame(parent_frame, text="Pupillometry Monitoring", padding=10)
+        self.frame = ttk.LabelFrame(
+            parent_frame, text="Pupillometry Monitoring (simulated signals)", padding=10
+        )
         self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Create main container
@@ -565,7 +562,9 @@ class CardiacMonitor:
         Args:
             parent_frame: Parent tkinter frame
         """
-        self.frame = ttk.LabelFrame(parent_frame, text="Cardiac Monitoring", padding=10)
+        self.frame = ttk.LabelFrame(
+            parent_frame, text="Cardiac Monitoring (simulated signals)", padding=10
+        )
         self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Create main container
@@ -754,7 +753,9 @@ class RealTimeParameterEstimateUpdater:
         Args:
             parent_frame: Parent tkinter frame
         """
-        self.frame = ttk.LabelFrame(parent_frame, text="Parameter Estimates", padding=10)
+        self.frame = ttk.LabelFrame(
+            parent_frame, text="Parameter Estimates (simulated)", padding=10
+        )
         self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Create main container with text and visualization
@@ -1091,7 +1092,7 @@ class MultiModalMonitoringDashboard:
     def __init__(self, root: tk.Tk):
         """Initialize the multi-modal monitoring dashboard."""
         self.root = root
-        self.root.title("APGI Multi-Modal Monitoring Dashboard")
+        self.root.title("APGI Multi-Modal Monitoring Dashboard - simulated signals, no device")
         self.root.geometry("1200x800")
 
         # Add stop event for simulation control
@@ -1122,7 +1123,7 @@ class MultiModalMonitoringDashboard:
         self.alert_system = QualityAlertSystem(alert_frame)
 
         # Add tabs to notebook
-        self.notebook.add(eeg_frame, text="EEG Monitoring")
+        self.notebook.add(eeg_frame, text="EEG Monitoring (simulated signals)")
         self.notebook.add(pupil_frame, text="Pupillometry")
         self.notebook.add(cardiac_frame, text="Cardiac")
         self.notebook.add(params_frame, text="Parameters")

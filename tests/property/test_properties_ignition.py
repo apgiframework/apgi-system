@@ -9,6 +9,7 @@ Each test is tagged with the corresponding property from the design document
 and validates specific requirements from the requirements document.
 """
 
+import copy
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from hypothesis import strategies as st  # noqa: E402
 
 from apgi_framework.ignition.global_workspace import GlobalWorkspace  # noqa: E402
 from apgi_framework.ignition.threshold import IgnitionThreshold  # noqa: E402
+from apgi_framework.ssot import core  # noqa: E402
 from tests.strategies import (  # noqa: E402
     precision_weighted_error_strategy,
     somatic_marker_gain_strategy,
@@ -43,11 +45,14 @@ settings.register_profile(
 settings.load_profile("property_tests")
 
 
+DEFAULT_CONFIG = yaml.safe_load(
+    (Path(__file__).parent.parent.parent / "config" / "default.yaml").read_text()
+)
+
+
 def load_config() -> Dict[str, Any]:
-    """Load configuration for tests."""
-    config_path = Path(__file__).parent.parent.parent / "config" / "default.yaml"
-    with open(config_path, "r") as f:
-        return yaml.safe_load(f)  # type: ignore[no-any-return]
+    """A fresh copy of the default configuration."""
+    return copy.deepcopy(DEFAULT_CONFIG)
 
 
 class TestIgnitionDynamicsProperties:
@@ -97,29 +102,16 @@ class TestIgnitionDynamicsProperties:
         total_signal = components["total_signal"]
         threshold = components["threshold"]
 
-        # Signal should be positive and finite
-        assert total_signal >= 0, f"Signal should be non-negative: {total_signal}"
-        assert np.isfinite(total_signal), f"Signal should be finite: {total_signal}"
+        assert np.all(np.isfinite(total_signal))
+        assert np.all(threshold > 0) and np.all(np.isfinite(threshold))
 
-        # Threshold should be positive and finite
-        assert threshold > 0, f"Threshold should be positive: {threshold}"
-        assert np.isfinite(threshold), f"Threshold should be finite: {threshold}"
-
-        # If signal significantly exceeds threshold, ignition probability should be high
-        if total_signal > threshold + 1.0:  # Signal well above threshold
-            probability = components["ignition_probability"]
-            assert probability > 0.5, (
-                f"High signal should give high ignition probability: signal={total_signal:.2f}, "
-                f"threshold={threshold:.2f}, prob={probability:.3f}"
-            )
-
-        # Signal should be non-negative and finite
-        assert total_signal >= 0, f"Total signal should be non-negative: {total_signal}"
-        assert np.isfinite(total_signal), f"Total signal should be finite: {total_signal}"
-
-        # Component signals should be non-negative
-        assert components["extero_signal"] >= 0, "Extero signal should be non-negative"
-        assert components["intero_signal"] >= 0, "Intero signal should be non-negative"
+        # The propensity is the logistic of the decided signal minus the effective threshold.
+        decided = components["signal_decided"] - components["threshold_effective"]
+        probability = components["probability"]
+        assert np.all((probability > 0.5) == (decided > 0))
+        # Within one step the chance of ignition cannot exceed the hazard bound r_max * dt.
+        dt = threshold_system.dt_ms / 1000.0
+        assert np.all(components["hazard_probability"] <= threshold_system.r_max * dt + 1e-12)
 
     @given(
         amplification_duration=st.floats(min_value=200.0, max_value=500.0),
@@ -327,82 +319,28 @@ class TestIgnitionDynamicsProperties:
         **Feature: apgi-enhancement-maintenance, Property 10: Somatic marker gain incorporation**
 
         For any somatic marker gain value, the interoceptive component of the ignition signal
-        should be proportional to the gain (signal = precision × gain × error).
+        should be proportional to the gain (signal = precision × gain × centered |z|).
 
         **Validates: Requirements 3.5**
         """
-        # Exclude cases where interoceptive error is effectively zero
-        intero_error_magnitude = np.linalg.norm(error_data["intero_error"])
-        assume(intero_error_magnitude > 0.01)  # Ensure non-trivial error
-
         config = load_config()
-        threshold_system = IgnitionThreshold(config)
+        config["ignition"].update({"pi_bar": 1.0, "z_guard": None})
+        precision = np.array([error_data["intero_precision"]])
 
-        # Test with low gain
-        _, components_low = threshold_system.compute_ignition_signal(
-            extero_error=error_data["extero_error"],
-            extero_precision=np.array([error_data["extero_precision"]]),
-            intero_error=error_data["intero_error"],
-            intero_precision=np.array([error_data["intero_precision"]]),
-            somatic_marker_gain=np.array([gain_low]),
-            current_time=0.0,
-        )
+        def intero_signal(gain: float) -> float:
+            _, components = IgnitionThreshold(config).compute_ignition_signal(
+                extero_error=error_data["extero_error"],
+                extero_precision=np.array([error_data["extero_precision"]]),
+                intero_error=error_data["intero_error"],
+                intero_precision=precision,
+                somatic_marker_gain=np.array([gain]),
+                current_time=0.0,
+            )
+            return float(components["intero_signal"][0])
 
-        # Reset for second test
-        threshold_system.reset()
-
-        # Test with high gain
-        _, components_high = threshold_system.compute_ignition_signal(
-            extero_error=error_data["extero_error"],
-            extero_precision=np.array([error_data["extero_precision"]]),
-            intero_error=error_data["intero_error"],
-            intero_precision=np.array([error_data["intero_precision"]]),
-            somatic_marker_gain=np.array([gain_high]),
-            current_time=0.0,
-        )
-
-        intero_signal_low = components_low["intero_signal"]
-        intero_signal_high = components_high["intero_signal"]
-
-        # Higher gain should result in higher interoceptive signal
-        assert intero_signal_high > intero_signal_low, (
-            f"Interoceptive signal should increase with somatic marker gain: "
-            f"low_gain={gain_low:.2f} -> signal={intero_signal_low:.2f}, "
-            f"high_gain={gain_high:.2f} -> signal={intero_signal_high:.2f}"
-        )
-
-        # Signals should be proportional to gains (within tolerance)
-        expected_ratio = gain_high / gain_low
-        actual_ratio = intero_signal_high / max(intero_signal_low, 1e-10)  # Avoid division by zero
-
-        # Allow some tolerance for numerical precision
-        assert (
-            abs(actual_ratio - expected_ratio) < 0.5
-        ), f"Signal ratio should match gain ratio: expected={expected_ratio:.2f}, actual={actual_ratio:.2f}"
-
-        # Both signals should be non-negative and finite
-        assert intero_signal_low >= 0 and np.isfinite(intero_signal_low)
-        assert intero_signal_high >= 0 and np.isfinite(intero_signal_high)
-
-        # Verify the mathematical relationship: signal = 0.5 × precision × gain × mean(||error||²)
-        # The implementation uses mean of squared errors, not Euclidean norm
-        expected_low = (
-            0.5
-            * error_data["intero_precision"]
-            * gain_low
-            * np.mean(error_data["intero_error"] ** 2)
-        )
-        expected_high = (
-            0.5
-            * error_data["intero_precision"]
-            * gain_high
-            * np.mean(error_data["intero_error"] ** 2)
-        )
-
-        assert (
-            abs(float(np.ravel(intero_signal_low)[0]) - expected_low) < 1e-6
-        ), f"Low gain signal calculation incorrect: expected={expected_low:.6f}, actual={float(np.ravel(intero_signal_low)[0]):.6f}"
-
-        assert (
-            abs(float(np.ravel(intero_signal_high)[0]) - expected_high) < 1e-6
-        ), f"High gain signal calculation incorrect: expected={expected_high:.6f}, actual={float(np.ravel(intero_signal_high)[0]):.6f}"
+        # With empty reference windows z equals the raw error, so the closed form is
+        # clamp(clamp(Pi) * gain) * mean(|error| - m0). It is negative for small errors.
+        excess = float(np.mean(np.abs(error_data["intero_error"]) - core.M0))
+        for gain in (gain_low, gain_high):
+            effective = float(core.prec_clamp(core.prec_clamp(precision) * gain)[0])
+            assert np.isclose(intero_signal(gain), effective * excess, rtol=1e-6, atol=1e-6)

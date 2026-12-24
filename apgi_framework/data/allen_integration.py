@@ -195,7 +195,8 @@ class AllenVisualCodingDataset:
             time_window_ms: Time window for state computation
 
         Returns:
-            Reservoir state vector
+            Principal-component scores of shape (components, time). ``components`` is at
+            most the number of neurons and the number of samples in the window.
         """
         window_samples = int(time_window_ms * self.sampling_rate_hz / 1000.0)
         window_samples = min(window_samples, len(self.time))
@@ -206,10 +207,8 @@ class AllenVisualCodingDataset:
         # Perform PCA to reduce dimensionality
         from sklearn.decomposition import PCA
 
-        pca = PCA(n_components=min(reservoir_size, self.num_neurons))
-        reservoir_state = pca.fit_transform(window_data.T)
-
-        return reservoir_state.T  # Shape: (reservoir_size, time)
+        pca = PCA(n_components=min(reservoir_size, *window_data.shape))
+        return pca.fit_transform(window_data).T
 
     def detect_ignition_events(
         self, threshold_std: float = 3.0, min_duration_ms: float = 50.0

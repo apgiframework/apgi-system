@@ -63,10 +63,11 @@ class TestSurpriseAccumulatorValidation:
         beta = 0.5
 
         weighted = acc.compute_weighted_prediction_error(pi_e, epsilon_e, pi_i, epsilon_i, beta)
-        expected = pi_e * abs(epsilon_e) + beta * pi_i * abs(epsilon_i)
+        m0 = np.sqrt(2 / np.pi)
+        expected = pi_e * (abs(epsilon_e) - m0) + pi_i * np.exp(beta) * (abs(epsilon_i) - m0)
         assert np.isclose(weighted, expected)
 
-    def test_integrate_produces_non_negative_trace(self):
+    def test_integrate_below_reference_error_is_negative(self):
         acc = SurpriseAccumulator(tau=1.0, dt=0.1)
 
         duration = 1.0
@@ -79,16 +80,16 @@ class TestSurpriseAccumulatorValidation:
 
         assert len(trace) == int(duration / acc.dt)
         assert np.all(np.isfinite(trace))
-        assert np.all(trace >= 0.0)
+        assert np.all(trace < 0.0)  # zero error is below the reference mean m0
 
-    def test_integrate_zero_inputs_remains_zero(self):
+    def test_integrate_reference_error_remains_zero(self):
         acc = SurpriseAccumulator(tau=1.0, dt=0.1)
 
         duration = 1.0
         pi_e = np.ones(5)
-        epsilon_e = np.zeros(5)
+        epsilon_e = np.full(5, np.sqrt(2 / np.pi))
         pi_i = np.ones(5)
-        epsilon_i = np.zeros(5)
+        epsilon_i = np.full(5, np.sqrt(2 / np.pi))
 
         trace = acc.integrate(pi_e, epsilon_e, pi_i, epsilon_i, beta=0.0, duration=duration)
         assert np.allclose(trace, 0.0)

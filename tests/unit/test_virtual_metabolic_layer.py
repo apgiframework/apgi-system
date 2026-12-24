@@ -11,6 +11,7 @@ This test suite validates:
 import numpy as np
 import pytest
 
+from apgi_framework.ssot import core as ssot
 from apgi_framework.thermodynamic.metabolic_integration import (
     IntegratedMetabolicSystem,
     MetabolicIgnitionAdapter,
@@ -235,15 +236,14 @@ class TestATPFluxCalculator:
         assert "atp_total" in cost
         assert "atp_glutamate" in cost
         assert "atp_na_k_pump" in cost
-        assert "kappa_landauer" in cost
+        assert "kappa_atp_per_bit" in cost
         assert "bits_broadcast" in cost
 
         # All ATP costs should be positive
         assert cost["atp_total"] > 0
         assert cost["atp_glutamate"] > 0
 
-        # Kappa should be positive and substantial
-        assert cost["kappa_landauer"] > 1000  # Much higher than Landauer limit
+        assert cost["erasure_ratio"] >= 1  # The Landauer bound holds
 
     def test_kappa_computation(self):
         """Test kappa computation."""
@@ -253,14 +253,11 @@ class TestATPFluxCalculator:
         atp_total = 1e15  # 1 quadrillion ATP molecules
         bits = 256.0
 
-        kappa = calc.compute_kappa(atp_total, bits, consider_landauer=True)
+        assert calc.compute_kappa(atp_total, bits) == atp_total / bits
 
-        # Kappa should be positive
-        assert kappa > 0
-
-        # For biological systems, kappa should be much larger than 1
-        # (Landauer limit is ~18 kT per bit)
-        assert kappa > 1e5
+        # The erasure ratio is a separate, dimensionless quantity.
+        expected = atp_total * ssot.DG_ATP / (bits * ssot.landauer(310.0))
+        assert calc.compute_erasure_ratio(atp_total, bits) == pytest.approx(expected)
 
     def test_kappa_increases_with_atp(self):
         """Test that kappa increases with ATP consumption."""
@@ -268,8 +265,8 @@ class TestATPFluxCalculator:
 
         bits = 100.0
 
-        kappa_low = calc.compute_kappa(1e12, bits, consider_landauer=True)
-        kappa_high = calc.compute_kappa(1e15, bits, consider_landauer=True)
+        kappa_low = calc.compute_kappa(1e12, bits)
+        kappa_high = calc.compute_kappa(1e15, bits)
 
         assert kappa_high > kappa_low
 
@@ -319,7 +316,7 @@ class TestVirtualMetabolicLayer:
         )
 
         assert "atp_total" in cost
-        assert "kappa_landauer" in cost
+        assert "kappa_atp_per_bit" in cost
         assert "signal_excess" in cost
         assert "broadcast_amplitude" in cost
 
@@ -333,9 +330,8 @@ class TestVirtualMetabolicLayer:
         """Test dynamic kappa retrieval."""
         layer = VirtualMetabolicLayer()
 
-        # Before any ignitions, should return default
-        default_kappa = layer.get_dynamic_kappa()
-        assert default_kappa > 0
+        # Kappa has no default value
+        assert layer.get_dynamic_kappa() is None
 
         # After ignition, kappa should be from history
         layer.simulate_neural_activity(input_drive=0.3, duration_ms=50.0)
@@ -395,10 +391,7 @@ class TestEstimateKappaForIgnition:
             ignition_duration_ms=300.0,
         )
 
-        # Should return positive kappa
-        assert kappa > 0
-        # Should be in biological range (millions times Landauer)
-        assert kappa > 1e5
+        assert np.isfinite(kappa) and kappa > 0
 
 
 class TestIntegratedMetabolicSystem:
@@ -438,6 +431,12 @@ class TestIntegratedMetabolicSystem:
 
         kappa = system.get_current_kappa()
         assert kappa == 5.0e5
+
+    def test_undeclared_static_kappa_is_none(self):
+        """An undeclared kappa stays undeclared."""
+        system = IntegratedMetabolicSystem({"thermodynamic": {"use_dynamic_kappa": False}})
+        assert system.get_current_kappa() is None
+        assert system.compute_ignition_cost_estimate(3.0, 2.0)["kappa_atp_per_bit"] is None
 
     def test_update_with_ignition(self):
         """Test system update with ignition event."""
@@ -508,7 +507,7 @@ class TestIntegratedMetabolicSystem:
         )
 
         assert "atp_total" in estimate
-        assert "kappa_landauer" in estimate
+        assert "kappa_atp_per_bit" in estimate
         assert estimate["is_estimate"] is True
 
     def test_metabolic_summary(self):

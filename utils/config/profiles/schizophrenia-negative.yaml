@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T10:55:44.210251'
 dependencies: []
-description: Reflects elevated thresholds for goal-relevant content via mesocortical hypodopaminergia.
+description: 'Reflects elevated thresholds for goal-relevant content via mesocortical hypodopaminergia. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: schizophrenia-negative
 parameters:
   model:
-    alpha: 5.0
-    gamma_A: 0.05
-    gamma_M: -0.5
-    tau_S: 0.45
-    tau_theta: 25.0
-    theta_0: 0.8
+    alpha: 3.16
+    gamma_A: 0.002
+    gamma_M: -0.017
+    tau_S: 0.32
+    tau_theta: 17.27
+    theta_0: 0.72
 tags:
 - psychosis
 - avolition

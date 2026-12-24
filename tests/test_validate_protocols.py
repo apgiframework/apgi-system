@@ -51,7 +51,7 @@ def test_main():
 
 
 def test_all_prediction_membership(schema_validator):
-    for n, count in enumerate([3, 6, 7, 4, 3, 5, 5, 7]):
+    for n, count in enumerate([3, 7, 7, 4, 3, 5, 5, 7]):  # 41: Table 19 + Pred 1.G
         data = protocol(n)
         schema_validator.validate(data)
         assert [x["id"] for x in data["sub_predictions"]] == [
@@ -98,7 +98,7 @@ def test_kappa_calibration(schema_validator, status, value, valid):
     "field,value",
     [
         ("enrollment_authorized", True),
-        ("approval_date", "2026-10-16"),
+        ("approval_date", "2026-10-22"),
         ("protocol_number", "GRANTED-123"),
     ],
 )
@@ -147,26 +147,26 @@ def test_clinical_group_totals():
 )
 def test_invalid_json_is_reported(tmp_path, text, capsys):
     schema = tmp_path / "schema.json"
-    schema.write_text('{"type":"object"}')
+    schema.write_text('{"type":"object"}', encoding="utf-8")
     instance = tmp_path / "protocol_test.json"
-    instance.write_text(text)
+    instance.write_text(text, encoding="utf-8")
     assert validator.validate_protocols(schema, [instance]) == 1
     assert "FAIL" in capsys.readouterr().err
 
 
 def test_empty_and_missing_inputs_fail(tmp_path):
     schema = tmp_path / "schema.json"
-    schema.write_text('{"type":"object"}')
+    schema.write_text('{"type":"object"}', encoding="utf-8")
     assert validator.validate_protocols(schema, []) == 1
     assert validator.validate_protocols(schema, [tmp_path / "missing.json"]) == 1
     assert validator.validate_protocols(tmp_path / "missing-schema.json", []) == 1
-    schema.write_text('{"type": "bogus"}')
+    schema.write_text('{"type": "bogus"}', encoding="utf-8")
     assert validator.validate_protocols(schema, []) == 1
 
 
 def test_discovery_is_dynamic_and_excludes_metadata(release):
     assert validator.validate_protocols(release / "schemas/protocol.schema.json") == 0
-    (release / "protocol_broken.json").write_text("{}")
+    (release / "protocol_broken.json").write_text("{}", encoding="utf-8")
     assert validator.validate_protocols(release / "schemas/protocol.schema.json") == 1
 
 
@@ -183,7 +183,7 @@ def test_release_membership(release, action):
 
 
 def test_manifest_detects_tampering(release):
-    (release / "CHANGELOG.md").write_text("Changed without refreshing checksum")
+    (release / "CHANGELOG.md").write_text("Changed without refreshing checksum", encoding="utf-8")
     assert validator.validate_release(release) == 1
     assert validator.validate_release(release, refresh_metadata=True) == 0
     assert validator.validate_release(release) == 0
@@ -244,16 +244,27 @@ def test_source_provenance_verification(tmp_path):
     assert validator.source_errors(docs, tmp_path)
 
 
-def test_source_backed_v11_regressions():
+def test_source_backed_v12_regressions():
     # OSF Protocol 1: conflicting 30/50 top-up counts are not an acquisition lock.
     assert protocol(1)["blocks"]["session_quest_topup_trials"] is None
-    # OSF Table 6 / Protocol 2.C: temporal lead AND tau, with seeds as replicates.
-    assert (
-        protocol(2)["sub_predictions"][2]["confirming_thresholds"]["kendall_tau_strict_minimum"]
-        == 0.3
-    )
-    # OSF Protocol 4: preserve the signed proportional margin.
-    assert protocol(4)["sub_predictions"][0]["confirming_thresholds"]["proportional_margin"] == 0.15
+    # Amendment 2 A2-E21/E22: Pred 2.C decides on the median within-seed tau with a
+    # seed-level bootstrap CI; the >= 75% leading fraction is a summary only.
+    pred_2c = protocol(2)["sub_predictions"][2]["confirming_thresholds"]
+    assert pred_2c["median_within_seed_kendall_tau_strict_minimum"] == 0.3
+    assert "kendall_tau_strict_minimum" not in pred_2c
+    # Amendment 2 A2.4 (R8): Pred 4.A is a uniform conservative criterion shift.
+    pred_4a = protocol(4)["sub_predictions"][0]["confirming_thresholds"]
+    assert pred_4a["bf10_minimum"] == 100 and pred_4a["alpha"] == 0.0167
+    assert "proportional_margin" not in pred_4a
+    # Amendment 2 A2.2 (R4): the Pred 0.B decision arm is noradrenergic, without +15%.
+    pred_0b = protocol(0)["sub_predictions"][1]["confirming_thresholds"]
+    assert pred_0b["decision_arm"] == "noradrenergic"
+    assert pred_0b["hep_increase_percent_minimum"] is None
+    # Amendment 2 A2.3 (R10): Pred 1.E moves to Severity B; Pred 1.G is the Severity-A test.
+    p1 = {x["id"]: x for x in protocol(1)["sub_predictions"]}
+    assert p1["Pred 1.E"]["severity"]["tier"] == "B"
+    assert p1["Pred 1.E"]["confirming_thresholds"]["population_shape_hdi_lower_minimum"] == 10
+    assert p1["Pred 1.G"]["severity"]["tier"] == "A"
     # OSF Protocol 5.E: equivalence is an interval decision.
     equiv = protocol(5)["sub_predictions"][4]["confirming_thresholds"]
     assert equiv == {"rope_d": [-0.15, 0.15], "hdi_level": 0.95, "bf01_minimum": 6}
@@ -373,7 +384,7 @@ def test_manifest_errors_invalid_file_entry(tmp_path):
     """Test manifest_errors with non-dict file entry."""
     validation_json = {
         "release": validator.RELEASE,
-        "date": "2026-10-16",
+        "date": "2026-10-22",
         "schema": "JSON Schema Draft 2020-12",
         "files": [],
         "total_protocols": 0,
@@ -382,7 +393,7 @@ def test_manifest_errors_invalid_file_entry(tmp_path):
         "limitations": [],
     }
     (tmp_path / "VALIDATION.json").write_text(json.dumps(validation_json), encoding="utf-8")
-    manifest = {"release": validator.RELEASE, "prepared": "2026-10-16", "files": ["not_a_dict"]}
+    manifest = {"release": validator.RELEASE, "prepared": "2026-10-22", "files": ["not_a_dict"]}
     (tmp_path / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
     errors = validator.manifest_errors(tmp_path)
     assert any("invalid file entry" in str(e) for e in errors)
@@ -392,7 +403,7 @@ def test_manifest_errors_duplicate_entry(tmp_path):
     """Test manifest_errors with duplicate file paths."""
     validation_json = {
         "release": validator.RELEASE,
-        "date": "2026-10-16",
+        "date": "2026-10-22",
         "schema": "JSON Schema Draft 2020-12",
         "files": [],
         "total_protocols": 0,
@@ -403,7 +414,7 @@ def test_manifest_errors_duplicate_entry(tmp_path):
     (tmp_path / "VALIDATION.json").write_text(json.dumps(validation_json), encoding="utf-8")
     manifest = {
         "release": validator.RELEASE,
-        "prepared": "2026-10-16",
+        "prepared": "2026-10-22",
         "files": [
             {"path": "file.json", "sha256": "abc123"},
             {"path": "file.json", "sha256": "abc123"},
@@ -416,7 +427,7 @@ def test_manifest_errors_duplicate_entry(tmp_path):
 
 def test_manifest_errors_missing_validation_json(tmp_path):
     """Test manifest_errors when VALIDATION.json is missing."""
-    manifest_data = {"release": validator.RELEASE, "prepared": "2026-10-16", "files": []}
+    manifest_data = {"release": validator.RELEASE, "prepared": "2026-10-22", "files": []}
     (tmp_path / "MANIFEST.json").write_text(json.dumps(manifest_data), encoding="utf-8")
     errors = validator.manifest_errors(tmp_path)
     assert any("VALIDATION.json" in str(e) for e in errors)
@@ -503,3 +514,47 @@ def test_validate_release_stale_validation_json(release):
     # Validation should fail due to stale metadata
     result = validator.validate_release(release)
     assert result != 0
+
+
+# ===========================================================================
+# Release 1.2.0 (OSF Amendment 2) guards
+# ===========================================================================
+
+
+def test_v12_pending_amendment_must_not_carry_doi(schema_validator):
+    data = protocol(1)
+    assert data["pre_registration"]["amendment"]["filing_status"] == "pending"
+    data["pre_registration"]["amendment"]["doi"] = "10.17605/OSF.IO/XXXXX"
+    assert not schema_validator.is_valid(data)
+
+
+def test_v12_filed_amendment_requires_doi(schema_validator):
+    data = protocol(1)
+    data["pre_registration"]["amendment"]["filing_status"] = "filed"
+    data["pre_registration"]["amendment"]["doi"] = None
+    assert not schema_validator.is_valid(data)
+
+
+def test_v12_registration_verified_tracks_filing():
+    data = protocol(3)
+    data["readiness"]["registration_verified"] = True  # amendment still pending
+    assert validator.semantic_errors(data)
+
+
+def test_v12_removing_pred_1g_fails(schema_validator):
+    data = protocol(1)
+    data["sub_predictions"] = [x for x in data["sub_predictions"] if x["id"] != "Pred 1.G"]
+    assert not schema_validator.is_valid(data)
+
+
+def test_v12_every_prediction_requires_severity(schema_validator):
+    data = protocol(6)
+    del data["sub_predictions"][0]["severity"]
+    assert not schema_validator.is_valid(data)
+
+
+def test_v12_mapping_notes_required():
+    for key in ("threshold_mapping", "drive_symbol_mapping", "precision_adaptation_mapping"):
+        data = protocol(2)
+        del data["apgi_parameters"][key]
+        assert validator.semantic_errors(data), key

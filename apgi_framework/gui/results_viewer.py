@@ -292,7 +292,7 @@ class TestResultItem(QTreeWidgetItem):
         parent: Any,
         test_name: str,
         status: TestStatus,
-        execution_time: float,
+        execution_time: Optional[float],
         failure: Optional[TestFailure] = None,
     ) -> None:
         super().__init__(parent)
@@ -307,7 +307,8 @@ class TestResultItem(QTreeWidgetItem):
         """Set up the display text and formatting."""
         self.setText(0, self.test_name)
         self.setText(1, self.status.value.upper())
-        self.setText(2, f"{self.execution_time:.3f}s")
+        # TestResults carries counts, not per-test times
+        self.setText(2, "n/a" if self.execution_time is None else f"{self.execution_time:.3f}s")
 
         # Set status-based coloring
         if self.status == TestStatus.PASSED:
@@ -365,38 +366,26 @@ class TestResultsTree(QTreeWidget):
         self.clear()
         self._test_items.clear()
 
-        # Create failure lookup
-        failures_by_test = {f.test_name: f for f in results.failures}
-
-        # Add results (we'll need to reconstruct test cases from results)
-        # In a real implementation, you'd have access to the original test cases
-        for i in range(results.total_tests):
-            # This is a simplified approach - in reality, you'd have the actual test data
-            test_name = f"test_{i}"  # Placeholder
-
-            # Determine status based on results
-            if i < results.passed_tests:
-                status = TestStatus.PASSED
-                execution_time = 0.1 + (i * 0.05)  # Mock execution time
-            elif i < results.passed_tests + results.failed_tests:
-                status = TestStatus.FAILED
-                execution_time = 0.2 + (i * 0.03)
-            elif i < results.passed_tests + results.failed_tests + results.skipped_tests:
-                status = TestStatus.SKIPPED
-                execution_time = 0.0
-            else:
-                status = TestStatus.ERROR
-                execution_time = 0.1
-
-            failure = failures_by_test.get(test_name)
-            item = TestResultItem(self, test_name, status, execution_time, failure)
-            self._test_items[test_name] = item
-
-        # Add actual failures if they exist
+        # TestResults names only its failures; the other outcomes are known as counts.
         for failure in results.failures:
-            if failure.test_name not in self._test_items:
-                item = TestResultItem(self, failure.test_name, TestStatus.FAILED, 0.0, failure)
-                self._test_items[failure.test_name] = item
+            self._test_items[failure.test_name] = TestResultItem(
+                self, failure.test_name, TestStatus.FAILED, None, failure
+            )
+        unnamed = {
+            TestStatus.PASSED: results.passed_tests,
+            TestStatus.FAILED: results.failed_tests - len(results.failures),
+            TestStatus.SKIPPED: results.skipped_tests,
+        }
+        unnamed[TestStatus.ERROR] = (
+            results.total_tests
+            - results.passed_tests
+            - results.failed_tests
+            - results.skipped_tests
+        )
+        for status, count in unnamed.items():
+            for i in range(1, count + 1):
+                name = f"{status.value} test {i} (name not recorded)"
+                self._test_items[name] = TestResultItem(self, name, status, None)
 
         self.expandAll()
 

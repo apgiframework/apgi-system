@@ -244,46 +244,20 @@ class TestStorageManagerDeleteDataset:
         mock_validator_class.return_value = mock_validator
 
         manager = StorageManager()
-        manager.delete_dataset("exp_123")
+        with pytest.raises(StorageError, match="confirmation"):
+            manager.delete_dataset("exp_123")
+        mock_persistence.delete_experiment.assert_not_called()
+
+        manager.delete_dataset("exp_123", confirm=True)
 
         mock_persistence.delete_experiment.assert_called_once_with("exp_123")
 
 
 class TestStorageManagerExists:
-    """Test StorageManager dataset existence check."""
+    """Test StorageManager file existence check."""
 
-    @patch("apgi_framework.data.storage_manager.PersistenceLayer")
-    @patch("apgi_framework.data.storage_manager.DataValidator")
-    def test_exists_returns_true(self, mock_validator_class, mock_persistence_class):
-        """Test exists returns True for existing dataset."""
-        mock_persistence = Mock()
-        mock_persistence.exists.return_value = True
-        mock_persistence_class.return_value = mock_persistence
-
-        mock_validator = Mock()
-        mock_validator_class.return_value = mock_validator
-
-        manager = StorageManager()
-        result = manager.exists("exp_123")
-
-        assert result is True
-
-    @patch("apgi_framework.data.storage_manager.PersistenceLayer")
-    @patch("apgi_framework.data.storage_manager.DataValidator")
-    def test_exists_returns_false(self, mock_validator_class, mock_persistence_class):
-        """Test exists returns False for non-existent dataset."""
-        mock_persistence = Mock()
-        mock_persistence.exists.return_value = False
-        mock_persistence_class.return_value = mock_persistence
-
-        mock_validator = Mock()
-        mock_validator_class.return_value = mock_validator
-
-        manager = StorageManager()
-        result = manager.exists("exp_123")
-
-        assert result is False
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+    def test_exists(self, tmp_path):
+        manager = StorageManager(tmp_path / "store")
+        (tmp_path / "file.txt").write_text("x")
+        assert manager.exists(tmp_path / "file.txt") is True
+        assert manager.exists(tmp_path / "missing.txt") is False

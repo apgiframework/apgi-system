@@ -4,6 +4,7 @@ Validates complete deployment of APGI Framework parameter estimation system
 including dependencies, hardware configuration, and end-to-end functionality.
 """
 
+import importlib
 import json
 import logging
 import sys
@@ -85,6 +86,12 @@ class DeploymentValidationReport:
     def failed_phases(self) -> int:
         """Number of failed phases."""
         return sum(1 for r in self.results if not r.passed)
+
+
+#: The framework cannot run without these.
+REQUIRED_MODULES = ("numpy", "pandas", "scipy")
+#: Bayesian fitting, EEG processing, LabStreamingLayer and the desktop GUI.
+OPTIONAL_MODULES = ("arviz", "stan", "mne", "pylsl", "PyQt5")
 
 
 class DeploymentValidator:
@@ -293,6 +300,15 @@ class DeploymentValidator:
             )
             self.current_report.add_result(result)
 
+    def _importable(self, module: str) -> bool:
+        """Import a module and log the reason if it fails."""
+        try:
+            importlib.import_module(module)
+            return True
+        except ImportError as e:
+            self.logger.warning(f"Import of {module} failed: {e}")
+            return False
+
     def _run_functional_tests(self) -> None:
         """Run functional tests."""
         if self.current_report is None:
@@ -300,64 +316,28 @@ class DeploymentValidator:
         self.logger.info("Running functional tests...")
 
         try:
-            tests_passed = 0
-            tests_failed = 0
+            missing_required = [m for m in REQUIRED_MODULES if not self._importable(m)]
+            missing_optional = [m for m in OPTIONAL_MODULES if not self._importable(m)]
+            total = len(REQUIRED_MODULES) + len(OPTIONAL_MODULES)
+            tests_failed = len(missing_required)
+            tests_passed = total - tests_failed - len(missing_optional)
 
-            # Test 1: Import core modules
-            try:
-                # import numpy as np
-                # import pandas as pd
-                # import scipy
-
-                tests_passed += 1
-            except ImportError as e:
-                self.logger.error(f"Core module import failed: {e}")
-                tests_failed += 1
-
-            # Test 2: Import Bayesian modeling
-            try:
-                # import arviz
-                # import stan
-
-                tests_passed += 1
-            except ImportError as e:
-                self.logger.warning(f"Bayesian module import failed: {e}")
-                tests_failed += 1
-
-            # Test 3: Import signal processing
-            try:
-                # import mne
-
-                tests_passed += 1
-            except ImportError as e:
-                self.logger.warning(f"Signal processing module import failed: {e}")
-                tests_failed += 1
-
-            # Test 4: Import LSL
-            try:
-                # import pylsl
-
-                tests_passed += 1
-            except ImportError as e:
-                self.logger.warning(f"LSL import failed: {e}")
-                tests_failed += 1
-
-            # Test 5: Import GUI
-            try:
-                # from PyQt5 import QtCore, QtWidgets
-
-                tests_passed += 1
-            except ImportError as e:
-                self.logger.warning(f"GUI module import failed: {e}")
-                tests_failed += 1
-
-            passed = tests_failed == 0
+            message = f"Module imports: {tests_passed} of {total} available"
+            if missing_required:
+                message += f"; required but missing: {', '.join(missing_required)}"
+            if missing_optional:
+                message += f"; optional and missing: {', '.join(missing_optional)}"
 
             result = ValidationResult(
                 phase=ValidationPhase.FUNCTIONAL_TESTS,
-                passed=passed,
-                message=f"Functional tests: {tests_passed} passed, {tests_failed} failed",
-                details={"passed": tests_passed, "failed": tests_failed},
+                passed=not missing_required,
+                message=message,
+                details={
+                    "passed": tests_passed,
+                    "failed": tests_failed,
+                    "missing_required": missing_required,
+                    "missing_optional": missing_optional,
+                },
             )
 
             self.current_report.add_result(result)
@@ -383,10 +363,8 @@ class DeploymentValidator:
 
             # Test 1: APGI Framework imports
             try:
-                from apgi_framework.config import ConfigManager
-
-                # from apgi_framework.exceptions import APGIFrameworkError
-
+                importlib.import_module("apgi_framework.config")
+                importlib.import_module("apgi_framework.exceptions")
                 tests_passed += 1
             except ImportError as e:
                 self.logger.error(f"APGI Framework import failed: {e}")
@@ -396,8 +374,7 @@ class DeploymentValidator:
             try:
                 from apgi_framework.config import ConfigManager
 
-                ConfigManager()
-                # apgi_params = config.get_apgi_parameters()
+                ConfigManager().get_apgi_parameters()
                 tests_passed += 1
             except Exception as e:
                 self.logger.error(f"Configuration test failed: {e}")
@@ -405,12 +382,7 @@ class DeploymentValidator:
 
             # Test 3: Deployment modules
             try:
-                # from apgi_framework.deployment import (
-                #     HardwareConfigurationManager,
-                #     InstallationManager,
-                #     SystemRequirementsValidator,
-                # )
-
+                importlib.import_module("apgi_framework.deployment")
                 tests_passed += 1
             except ImportError as e:
                 self.logger.error(f"Deployment module import failed: {e}")
@@ -554,7 +526,7 @@ class DeploymentValidator:
         lines.append("-" * 60)
         for result in self.current_report.results:
             status = "✓ PASS" if result.passed else "✗ FAIL"
-            lines.append(f"{status} | {result.phase}: {result.message}")
+            lines.append(f"{status} | {str(result.phase).upper()}: {result.message}")
 
         lines.append("=" * 60)
 

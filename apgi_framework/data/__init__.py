@@ -5,6 +5,7 @@ reporting, visualization, and dashboard capabilities for experimental data,
 results, and metadata.
 """
 
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from .allen_integration import AllenLoader, AllenVisualCodingDataset
@@ -69,9 +70,8 @@ from .visualizer import APGIVisualizer, InteractiveVisualizer
 # Import example data loading functionality
 
 
-# Mock classes for testing
 class DataProcessor:
-    """Mock data processor for testing purposes."""
+    """In-memory store that stamps raw data with an id. It does not clean or transform."""
 
     def __init__(self) -> None:
         self.processed_data: Dict[str, Any] = {}
@@ -81,9 +81,8 @@ class DataProcessor:
         data_id = f"processed_{hash(str(raw_data)) % 10000:04d}"
         result: Dict[str, Any] = {
             "data_id": data_id,
-            "processed": True,
             "raw_data": raw_data,
-            "processing_timestamp": "2024-01-01T00:00:00Z",
+            "processing_timestamp": datetime.now().isoformat(),
         }
         self.processed_data[data_id] = result
         return result
@@ -94,10 +93,14 @@ class DataProcessor:
 
 
 class MultiModalProcessor:
-    """Mock multi-modal processor for testing purposes."""
+    """In-memory collection of modalities. It does not align or fuse them."""
 
     def __init__(self) -> None:
         self.modalities: Dict[str, Any] = {}
+
+    def load_modalities(self, modalities: Dict[str, Any]) -> None:
+        """Add several modalities."""
+        self.modalities.update(modalities)
 
     def add_modality(self, modality_name: str, data: Any) -> None:
         """Add a data modality."""
@@ -106,9 +109,8 @@ class MultiModalProcessor:
     def process_modalities(self) -> Dict[str, Any]:
         """Process all modalities together."""
         integrated_data = {
-            "integrated": True,
             "modalities": list(self.modalities.keys()),
-            "integration_timestamp": "2024-01-01T00:00:00Z",
+            "integration_timestamp": datetime.now().isoformat(),
         }
         return integrated_data
 
@@ -176,7 +178,6 @@ __all__ = [
     "AllenVisualCodingDataset",
     "HuggingFaceLoader",
     "NeuromorphicDataset",
-    # Mock classes for testing
     "DataProcessor",
     "MultiModalProcessor",
 ]

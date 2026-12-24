@@ -2,7 +2,10 @@
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, cast
+from typing import Any, Dict, Optional, cast
+
+import numpy as np
+from scipy import stats
 
 
 class SomaBiasTest:
@@ -13,9 +16,10 @@ class SomaBiasTest:
     indicate a bias in the model.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, random_seed: Optional[int] = None) -> None:
         """Initialize the test with default parameters."""
         self.logger = logging.getLogger(__name__)
+        self.rng = np.random.default_rng(random_seed)
         self.soma_bias_levels = [-0.5, -0.2, 0.0, 0.2, 0.5]  # Negative to positive bias
         self.neutral_baseline = 0.0
 
@@ -29,9 +33,6 @@ class SomaBiasTest:
         Returns:
             Dictionary containing test results and bias analysis
         """
-        import numpy as np
-        from scipy import stats
-
         results_by_bias = []
 
         for bias_level in self.soma_bias_levels:
@@ -74,6 +75,7 @@ class SomaBiasTest:
 
         return {
             "status": "completed",
+            "data_source": "simulated trials; not empirical data",
             "test_name": "SomaBiasTest",
             "timestamp": datetime.now().isoformat(),
             "n_trials_per_bias": n_trials,
@@ -93,13 +95,13 @@ class SomaBiasTest:
                 ),
             },
             "framework_falsified": falsified,
-            "interpretation": self._interpret_bias(correlation, p_value, asymmetry_p or 0.0),
+            "interpretation": self._interpret_bias(
+                correlation, p_value, 1.0 if asymmetry_p is None else asymmetry_p
+            ),
         }
 
     def _run_bias_simulation(self, n_trials: int, bias_level: float, bias_strength: float) -> dict:
         """Run simulation for a specific bias level."""
-        import numpy as np
-
         falsifying_trials = 0
 
         for trial in range(n_trials):
@@ -107,20 +109,20 @@ class SomaBiasTest:
             bias_effect = bias_level * bias_strength
 
             # Simulate neural signatures with bias
-            p3b_amp = np.random.normal(6 + bias_effect * 2, 2)  # Bias affects P3b
-            gamma_plv = np.random.beta(3 + bias_effect * 2, 7 - bias_effect)  # Bias affects gamma
-            bold_act = np.random.normal(0.12 + bias_effect * 0.05, 0.05)  # Bias affects BOLD
-            pci_val = np.random.normal(0.35 + bias_effect * 0.1, 0.1)  # Bias affects PCI
+            p3b_amp = self.rng.normal(6 + bias_effect * 2, 2)  # Bias affects P3b
+            gamma_plv = self.rng.beta(3 + bias_effect * 2, 7 - bias_effect)  # Bias affects gamma
+            bold_act = self.rng.normal(0.12 + bias_effect * 0.05, 0.05)  # Bias affects BOLD
+            pci_val = self.rng.normal(0.35 + bias_effect * 0.1, 0.1)  # Bias affects PCI
 
             # Standard thresholds
             signatures_met = p3b_amp > 5.0 and gamma_plv > 0.3 and bold_act > 0.1 and pci_val > 0.3
 
             # Simulate consciousness (also affected by bias through interoceptive awareness)
             bias_consciousness_effect = bias_level * bias_strength * 0.3
-            forced_choice_acc = np.random.beta(
+            forced_choice_acc = self.rng.beta(
                 8 + bias_consciousness_effect * 4, 4 - bias_consciousness_effect * 2
             )
-            confidence = forced_choice_acc + np.random.normal(0, 0.1)
+            confidence = forced_choice_acc + self.rng.normal(0, 0.1)
             confidence = np.clip(confidence, 0, 1)
 
             consciousness_met = forced_choice_acc > 0.6 and confidence > 0.5
@@ -137,15 +139,13 @@ class SomaBiasTest:
     def _interpret_bias(self, correlation: float, corr_p: float, asymmetry_p: float) -> str:
         """Interpret the bias test results."""
         if abs(correlation) > 0.8 and corr_p < 0.01:
-            return f"Strong systematic bias detected (r={correlation:.3f}) - framework falsified"
+            return f"Strong systematic bias detected (r={correlation:.3f})"
         elif abs(correlation) > 0.6 and corr_p < 0.05:
-            return f"Moderate systematic bias detected (r={correlation:.3f}) - framework challenged"
+            return f"Moderate systematic bias detected (r={correlation:.3f})"
         elif asymmetry_p < 0.05:
-            return "Significant bias asymmetry detected - framework questionable"
+            return "Significant bias asymmetry detected"
         elif abs(correlation) > 0.3:
-            return (
-                f"Weak bias effects detected (r={correlation:.3f}) - framework partially supported"
-            )
+            return f"Weak bias effects detected (r={correlation:.3f})"
         else:
             # Spec 1.1.0: nonsignificance alone establishes neither absence of bias nor support.
             return "No significant bias effects detected - indeterminate (absence not established)"

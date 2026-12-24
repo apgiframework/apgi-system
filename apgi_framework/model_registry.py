@@ -20,7 +20,10 @@ from typing import Any, Dict, FrozenSet, Iterable, Mapping, Optional, Tuple, Uni
 
 import yaml
 
-DEFAULT_REGISTRY_PATH = Path(__file__).resolve().parent.parent / "config" / "model_registry.yaml"
+_HERE = Path(__file__).resolve().parent
+DEFAULT_REGISTRY_PATH = _HERE.parent / "config" / "model_registry.yaml"
+if not DEFAULT_REGISTRY_PATH.exists():  # an installed wheel carries its own copy
+    DEFAULT_REGISTRY_PATH = _HERE / "config" / "model_registry.yaml"
 
 
 class ModelRegistryError(Exception):

@@ -96,6 +96,13 @@ def get_resource_path(relative_path: str) -> Path:
 
         resource_path = base_path / relative_path
 
+        # An installed wheel has no project root. The configuration files that the
+        # package needs are shipped inside it.
+        if not resource_path.exists() and Path(relative_path).parts[:1] == ("config",):
+            packaged = Path(__file__).parent / relative_path
+            if packaged.exists():
+                return packaged
+
         # Log warning if resource doesn't exist
         if not resource_path.exists():
             logger.warning(f"Resource path does not exist: {resource_path}")

@@ -7,7 +7,9 @@ This module provides comprehensive reporting capabilities including:
 - Statistical report formatting
 """
 
+import json
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -64,9 +66,8 @@ def get_missing_dependencies() -> List[str]:
     return missing
 
 
-# Mock classes for testing
 class ProgressReporter:
-    """Mock progress reporter for testing purposes."""
+    """In-memory progress tracking."""
 
     def __init__(self) -> None:
         self.progress_reports: Dict[str, Dict[str, Any]] = {}
@@ -81,7 +82,7 @@ class ProgressReporter:
             "total_steps": total_steps,
             "current_step": 0,
             "progress_percentage": 0.0,
-            "started_at": "2024-01-01T00:00:00Z",
+            "started_at": datetime.now().isoformat(),
             "status": "in_progress",
         }
         self.progress_reports[tracking_id] = report
@@ -95,7 +96,7 @@ class ProgressReporter:
             report["progress_percentage"] = (current_step / report["total_steps"]) * 100
             if current_step >= report["total_steps"]:
                 report["status"] = "completed"
-                report["completed_at"] = "2024-01-01T01:00:00Z"
+                report["completed_at"] = datetime.now().isoformat()
 
     def get_progress_report(self, tracking_id: str) -> Optional[Dict[str, Any]]:
         """Get progress report by ID."""
@@ -103,7 +104,7 @@ class ProgressReporter:
 
 
 class ReportGenerator:
-    """Mock report generator for testing purposes."""
+    """Writes short JSON reports of the supplied results."""
 
     def __init__(self) -> None:
         self.reports: Dict[str, Dict[str, Any]] = {}
@@ -119,25 +120,28 @@ class ReportGenerator:
         report_content = {
             "report_id": report_id,
             "theory_tested": falsification_data.get("theory_to_test", "unknown"),
-            "tests_passed": falsification_data.get("tests_passed", 0),
-            "tests_failed": falsification_data.get("tests_failed", 0),
+            "tests_passed": falsification_data.get("tests_passed"),
+            "tests_failed": falsification_data.get("tests_failed"),
             "theory_status": falsification_data.get("theory_status", "inconclusive"),
-            "summary": falsification_data.get("summary", "Theory testing completed"),
-            "generated_at": "2024-01-01T12:00:00Z",
+            "summary": falsification_data.get("summary", ""),
+            "generated_at": datetime.now().isoformat(),
         }
 
         # Set output path
         if output_path is None:
-            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.pdf")
+            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.json")
 
         report = {
             "report_id": report_id,
             "content": report_content,
             "output_path": output_path,
-            "format": "pdf",
+            "format": "json",
             "status": "completed",
         }
 
+        Path(output_path).write_text(
+            json.dumps(report_content, indent=2, default=str), encoding="utf-8"
+        )
         self.reports[report_id] = report
         return {
             "report_path": output_path,
@@ -155,23 +159,26 @@ class ReportGenerator:
             "report_id": report_id,
             "analysis_type": analysis_data.get("analysis_type", "statistical"),
             "data_points": analysis_data.get("data_points", 0),
-            "significance_found": analysis_data.get("significance_found", False),
-            "confidence_level": analysis_data.get("confidence_level", 0.95),
-            "summary": analysis_data.get("summary", "Analysis completed"),
-            "generated_at": "2024-01-01T12:00:00Z",
+            "significance_found": analysis_data.get("significance_found"),
+            "confidence_level": analysis_data.get("confidence_level"),
+            "summary": analysis_data.get("summary", ""),
+            "generated_at": datetime.now().isoformat(),
         }
 
         if output_path is None:
-            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.pdf")
+            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.json")
 
         report = {
             "report_id": report_id,
             "content": report_content,
             "output_path": output_path,
-            "format": "pdf",
+            "format": "json",
             "status": "completed",
         }
 
+        Path(output_path).write_text(
+            json.dumps(report_content, indent=2, default=str), encoding="utf-8"
+        )
         self.reports[report_id] = report
         return {
             "report_path": output_path,
@@ -194,21 +201,24 @@ class ReportGenerator:
                 progress_data.get("stages_completed", 0) / progress_data.get("total_stages", 1)
             )
             * 100,
-            "summary": progress_data.get("summary", "Progress report generated"),
-            "generated_at": "2024-01-01T12:00:00Z",
+            "summary": progress_data.get("summary", ""),
+            "generated_at": datetime.now().isoformat(),
         }
 
         if output_path is None:
-            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.html")
+            output_path = str(Path(tempfile.gettempdir()) / f"{report_id}.json")
 
         report = {
             "report_id": report_id,
             "content": report_content,
             "output_path": output_path,
-            "format": "html",
+            "format": "json",
             "status": "completed",
         }
 
+        Path(output_path).write_text(
+            json.dumps(report_content, indent=2, default=str), encoding="utf-8"
+        )
         self.reports[report_id] = report
         return {
             "report_path": output_path,
@@ -226,7 +236,7 @@ __all__ = [
     "get_available_features",
     "is_feature_available",
     "get_missing_dependencies",
-    # Mock classes for testing
+    # Reporting classes
     "ProgressReporter",
     "ReportGenerator",
 ]

@@ -12,7 +12,9 @@ try:
     from apgi_framework.utils.deprecation import warn_deprecated_module
 
     warn_deprecated_module("Tests_GUI", "apgi_gui.main", since="1.1.0", removal="2.0.0")
-except ImportError:  # framework not importable: the README and docstring still state the deprecation
+except (
+    ImportError
+):  # framework not importable: the README and docstring still state the deprecation
     pass
 
 import sys

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from api.services.auth_manager import TokenPayload
-from api.services.authorization import get_current_user
+from api.services.authorization import get_optional_user
 from api.services.health_check import HealthCheckService
 
 
@@ -29,11 +29,11 @@ def client() -> TestClient:
         exp=datetime.fromtimestamp(9999999999),
     )
 
-    async def mock_get_current_user() -> TokenPayload:
+    async def mock_get_optional_user() -> TokenPayload:
         return mock_user
 
-    # Override get_current_user dependency
-    app.dependency_overrides[get_current_user] = mock_get_current_user
+    # Override get_optional_user dependency
+    app.dependency_overrides[get_optional_user] = mock_get_optional_user
 
     return TestClient(app)
 

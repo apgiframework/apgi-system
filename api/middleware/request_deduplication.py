@@ -8,18 +8,20 @@ Improves API performance and reduces resource consumption.
 
 import asyncio
 import hashlib
-import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse
 from starlette.types import ASGIApp
 
 logger = logging.getLogger(__name__)
+
+#: Requests that carry any of these belong to one caller.
+CREDENTIAL_HEADERS = ("Authorization", "Cookie", "X-API-Key")
 
 
 @dataclass
@@ -236,7 +238,9 @@ class RequestDeduplicationMiddleware(BaseHTTPMiddleware):
 
     Skips deduplication for:
     - Non-idempotent methods (POST, PUT, DELETE, PATCH)
-    - Requests with certain headers (Authorization, Cache-Control: no-cache)
+    - Requests with credentials (Authorization, Cookie, X-API-Key)
+    - Requests with Cache-Control: no-cache or no-store
+    - Responses that are not JSON, set a cookie or are marked private
     - Specific endpoint patterns
     """
 
@@ -286,8 +290,14 @@ class RequestDeduplicationMiddleware(BaseHTTPMiddleware):
         if request.method in self.skip_methods:
             return await call_next(request)
 
-        # Skip deduplication for certain paths
-        if any(request.url.path.startswith(path) for path in self.skip_paths):
+        # A cached answer skips the route and its permission checks, so it must never be
+        # shared between callers. Only anonymous requests may use the cache.
+        if any(request.headers.get(name) for name in CREDENTIAL_HEADERS):
+            return await call_next(request)
+
+        # Skip deduplication for certain paths, with or without a version prefix
+        path = re.sub(r"^/v\d+(?=/)", "", request.url.path)
+        if any(path.startswith(skipped) for skipped in self.skip_paths):
             return await call_next(request)
 
         # Skip if client requests no cache
@@ -306,56 +316,46 @@ class RequestDeduplicationMiddleware(BaseHTTPMiddleware):
         cached, is_first = await self.cache.get_or_wait(fingerprint)
         if cached:
             logger.debug(f"Cache hit for {request.method} {request.url.path}")
-            return JSONResponse(
+            return Response(
                 content=cached.body,
                 status_code=cached.status_code,
-                headers=cached.headers,
+                headers={**cached.headers, "X-Deduplicated": "true"},
             )
 
         try:
             # Process request
             response = await call_next(request)
 
-            # Cache successful GET responses (2xx status codes)
-            if request.method == "GET" and 200 <= response.status_code < 300:
-                try:
-                    # Read response body
-                    body_bytes = b""
-                    if hasattr(response, "body_iterator"):  # type: ignore[attr-defined]
-                        async for chunk in response.body_iterator:  # type: ignore[attr-defined]
-                            body_bytes += chunk
-                    else:
-                        # Fallback for Response without body_iterator
-                        body_bytes = bytes(response.body)
+            if not self._is_cacheable(request, response):
+                return response
 
-                    # Parse as JSON
-                    body_content = json.loads(body_bytes) if body_bytes else {}
-
-                    # Cache response
-                    headers = dict(response.headers)
-                    headers["X-Request-Path"] = request.url.path
-                    headers["X-Deduplicated"] = "false"
-
-                    await self.cache.set(
-                        fingerprint=fingerprint,
-                        status_code=response.status_code,
-                        body=body_content,
-                        headers=headers,
-                    )
-
-                    # Return fresh response
-                    return JSONResponse(
-                        content=body_content,
-                        status_code=response.status_code,
-                        headers=headers,
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to cache response: {e}")
-
-            return response
+            body_bytes = b"".join([chunk async for chunk in response.body_iterator])  # type: ignore[attr-defined]
+            headers = dict(response.headers)
+            headers["X-Request-Path"] = request.url.path
+            headers["X-Deduplicated"] = "false"
+            await self.cache.set(
+                fingerprint=fingerprint,
+                status_code=response.status_code,
+                body=body_bytes,
+                headers=headers,
+            )
+            return Response(content=body_bytes, status_code=response.status_code, headers=headers)
         finally:
             if is_first:
                 await self.cache.release_in_flight(fingerprint)
+
+    @staticmethod
+    def _is_cacheable(request: Request, response: Response) -> bool:
+        """Successful JSON answers to GET that the server did not mark as private."""
+        cache_control = response.headers.get("cache-control", "")
+        return (
+            request.method == "GET"
+            and 200 <= response.status_code < 300
+            and response.headers.get("content-type", "").startswith("application/json")
+            and "set-cookie" not in response.headers
+            and "no-store" not in cache_control
+            and "private" not in cache_control
+        )
 
 
 class DeduplicationManager:

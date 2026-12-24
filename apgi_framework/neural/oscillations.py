@@ -31,20 +31,26 @@ class OscillationEngine:
         self.phases = np.zeros(num_frequencies)
 
     def update(self, time_ms: float) -> np.ndarray:
-        """Update oscillation state.
+        """Advance every component by a time step.
 
         Parameters
         ----------
         time_ms : float
-            Current time in milliseconds
+            Length of the step in milliseconds
 
         Returns
         -------
         np.ndarray
             Current oscillation values
         """
-        self.phases = (self.phases + self.frequencies * time_ms / 1000.0) % (2 * np.pi)
-        return self.amplitudes * np.sin(self.phases)  # type: ignore[no-any-return]
+        # frequencies are in Hz, phases in radians
+        step = 2 * np.pi * self.frequencies * time_ms / 1000.0
+        self.phases = (self.phases + step) % (2 * np.pi)
+        return self.get_activity()
+
+    def get_activity(self) -> np.ndarray:
+        """Current value of every component, without advancing time."""
+        return np.asarray(self.amplitudes * np.sin(self.phases))
 
     def generate(
         self, time_ms: float = 1.0, modulation: Optional[Dict[str, float]] = None
@@ -58,18 +64,22 @@ class OscillationEngine:
         modulation : Dict[str, float], optional
             Modulation factors for frequency bands, by default None
         """
-        # Apply modulation to amplitudes if provided
-        if modulation:
-            # Simplified: if 'gamma' in modulation, scale first few frequencies
-            gamma_mod = modulation.get("gamma", 1.0)
-            self.amplitudes *= gamma_mod
-
-        activity = self.update(time_ms)
-        return {
-            "activity": activity,
-            "spectrum": self.get_spectrum(),
-            "band_powers": self.get_band_powers(),
-        }
+        # A modulation scales its band for this step only; the stored amplitudes
+        # stay as they were, so repeated steps do not compound.
+        stored = self.amplitudes
+        gain = np.ones(self.num_frequencies)
+        for band, factor in (modulation or {}).items():
+            low, high = self.BANDS[band]
+            gain[(self.frequencies >= low) & (self.frequencies < high)] = factor
+        self.amplitudes = stored * gain
+        try:
+            return {
+                "activity": self.update(time_ms),
+                "spectrum": self.get_spectrum(),
+                "band_powers": self.get_band_powers(),
+            }
+        finally:
+            self.amplitudes = stored
 
     #: Canonical EEG band edges in Hz (lower inclusive, upper exclusive).
     BANDS: Dict[str, tuple] = {

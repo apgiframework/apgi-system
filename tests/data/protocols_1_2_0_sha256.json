@@ -1,0 +1,14 @@
+{
+  "AMENDMENT-2-TRACE.json": "f0af28272915bfdc8bba06b74938e77405a3e86d933daa3f3b0abe18511beb0e",
+  "MANIFEST.json": "8ace639fe2a5476a223982288df2855c7ed5a83bf3f7f4680d1cafe2da7c3f54",
+  "VALIDATION.json": "79c9a64b10fc3fd1080547cc862ced575892dfcdcd8acc31d53b7af9af435459",
+  "protocol_0_hep_proxy_validation.json": "9d2a45f26c190bca925c1a20f5440680c1f4e6dd1efedcb20eb1de16a3def2fa",
+  "protocol_1_cardiac_eeg.json": "ea4c3b34366e418b9b71945a9c2a1c10fd22b733556a4bbb13c522328e32847a",
+  "protocol_2_somatic_agent_sim.json": "6838e238f33b8dbe9b6b6f58b4231f317524bcc5198ecc127ad4346e3f595544",
+  "protocol_3_anticipation_fmri.json": "f0fdfe1cc817a8bc5a58d1f2e978c3fb2f36640763071c4ac3d1b3a24060c707",
+  "protocol_4_metabolic_crossover.json": "1acaf174755c0bc93462d584c83dd222854b671a60c02af529b2c130d6f39abd",
+  "protocol_5_causal_tms.json": "229a59dc9405b9d7714ba491d5e50207d3ea6e94747fc09ba62a283ae9a7d15a",
+  "protocol_6_ignition_ieeg.json": "fe57200a56a16c7cb3331e5964ac0350ff6e2f058a73f7fa96e725c7539d4c3b",
+  "protocol_7_doc_biomarker.json": "4265bfc164a41462500a46c35d160f6ad516e8c768b19d59045e9b85a756c97c",
+  "schemas/protocol.schema.json": "9ef5015c813160d1066cbf0af1ed2a4aca65c97af56fd737a8793f02d92c032d"
+}

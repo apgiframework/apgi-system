@@ -228,7 +228,7 @@ def config_strategy() -> st.SearchStrategy[dict[str, Any]]:
             "ignition": st.fixed_dictionaries(
                 {
                     "baseline_threshold": st.floats(
-                        min_value=1.0, max_value=5.0, allow_nan=False, allow_infinity=False
+                        min_value=0.25, max_value=0.85, allow_nan=False, allow_infinity=False
                     ),
                 }
             ),

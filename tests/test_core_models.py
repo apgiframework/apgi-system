@@ -86,7 +86,7 @@ class TestSomaticAgent:
         agent = SomaticAgent(n_states=4, n_actions=3, n_contexts=2)
         beliefs = np.array([0.25, 0.25, 0.25, 0.25])
         context = 0
-        surprise = 0.5  # Low surprise
+        surprise = 0.2  # Below the default threshold of 0.35
 
         action, conscious, G = agent.decide(beliefs, context, surprise)
 
@@ -286,25 +286,14 @@ class TestPredictiveIgnitionNetwork:
             n_features=10, n_global_units=5, threshold=2.0, alpha=2.0
         )
 
-        # Test with different total surprise values
-        test_cases = [
-            (0.0, False),  # Very low surprise
-            (1.0, False),  # Below threshold
-            (2.0, False),  # At threshold
-            (3.0, True),  # Above threshold
-            (5.0, True),  # Well above threshold
-        ]
+        from apgi_framework.ssot import core
 
-        for total_surprise, expected_ignition in test_cases:
-            # Create input that should give approximately this total surprise
-            sensory_input = np.ones(10) * (total_surprise / 10.0)
-
-            _, _, _, ignited, prob = network.forward_pass(sensory_input, somatic_gain=1.0)
-
-            if expected_ignition:
-                assert ignited or prob > 0.3  # Allow some tolerance
-            else:
-                assert not ignited or prob < 0.7  # Allow some tolerance
+        for level in (0.0, core.M0, 1.5, 3.0):
+            network.reset()
+            _, errors, _, ignited, prob = network.forward_pass(np.full(10, level), somatic_gain=1.0)
+            signal = float(np.mean(network.precision * core.excess(errors)))
+            assert ignited == (signal > network.threshold)
+            assert prob == pytest.approx(core.ignition_prob(2.0, signal, 2.0))
 
     def test_global_activation_update(self) -> None:
         """Test global activation update during ignition."""

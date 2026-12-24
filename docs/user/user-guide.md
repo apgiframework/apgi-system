@@ -128,11 +128,11 @@ In the Parameter Configuration Panel, set:
   - Default: 1.5
   - Higher values = more reliable internal signals
 
-- **Threshold** (0.5-10.0): Ignition threshold for conscious access
-  - Default: 3.5
+- **Threshold** (0.25-0.85 AU): Ignition threshold for conscious access
+  - Default: 0.35
   - Lower values = easier ignition
 
-- **Steepness** (0.1-5.0): Sigmoid steepness for ignition probability
+- **Steepness** (2.0-7.5): Sigmoid steepness for ignition probability
   - Default: 2.0
   - Higher values = sharper threshold
 
@@ -282,7 +282,7 @@ python -m apgi_framework.cli validate-system --detailed
 
 ```bash
 python -m apgi_framework.cli set-params \
-  --threshold 4.0 \
+  --threshold 0.5 \
   --intero_precision 2.0
 ```
 
@@ -295,8 +295,8 @@ python -m apgi_framework.cli set-params \
   "apgi_parameters": {
     "extero_precision": 2.0,
     "intero_precision": 1.5,
-    "threshold": 3.5,
-    "steepness": 2.0,
+    "threshold": 0.35,
+    "steepness": 5.0,
     "somatic_gain": 1.3
   },
   "experimental_config": {
@@ -404,7 +404,7 @@ results/
 
 1. **Use Descriptive Filenames**
    - Include date, test type, and key parameters
-   - Example: `primary_test_threshold3.5_20250107.json`
+   - Example: `primary_test_threshold0.35_20250107.json`
 
 2. **Backup Important Results**
 

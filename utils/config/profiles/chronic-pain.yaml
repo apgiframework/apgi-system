@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:12:44.770251'
 dependencies: []
-description: Maladaptive priors assign high precision to nociceptive signals.
+description: 'Maladaptive priors assign high precision to nociceptive signals. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: chronic-pain
 parameters:
   model:
-    alpha: 14.0
-    gamma_A: 0.20
-    gamma_M: -0.2
-    tau_S: 0.2
-    tau_theta: 20.0
-    theta_0: 0.3
+    alpha: 5.76
+    gamma_A: 0.007
+    gamma_M: -0.007
+    tau_S: 0.23
+    tau_theta: 15.45
+    theta_0: 0.38
 tags:
 - pain
 - interoception

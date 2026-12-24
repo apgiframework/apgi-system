@@ -68,16 +68,17 @@ class TestCLIValidationFunctions:
 
     def test_validate_threshold_range_valid(self):
         """Test validate_threshold_range with valid values."""
+        assert validate_threshold_range("0.25") == 0.25
         assert validate_threshold_range("0.5") == 0.5
         assert validate_threshold_range("5.0") == 5.0
         assert validate_threshold_range("10.0") == 10.0
 
     def test_validate_threshold_range_invalid(self):
         """Test validate_threshold_range with invalid values."""
-        with pytest.raises(argparse.ArgumentTypeError, match="must be between 0.5 and 10.0"):
-            validate_threshold_range("0.1")
+        with pytest.raises(argparse.ArgumentTypeError, match="must be between 0.01 and 10.0"):
+            validate_threshold_range("0.001")
 
-        with pytest.raises(argparse.ArgumentTypeError, match="must be between 0.5 and 10.0"):
+        with pytest.raises(argparse.ArgumentTypeError, match="must be between 0.01 and 10.0"):
             validate_threshold_range("15.0")
 
         with pytest.raises(argparse.ArgumentTypeError, match="Invalid float value"):
@@ -528,7 +529,7 @@ class TestAPGIFrameworkCLI:
         config_data = cli._create_default_config()
         assert "apgi_parameters" in config_data
         assert "experimental_config" in config_data
-        assert config_data["apgi_parameters"]["threshold"] == 3.5
+        assert config_data["apgi_parameters"]["threshold"] == 0.35
 
     def test_command_line_integration(self):
         """Test full command line integration."""

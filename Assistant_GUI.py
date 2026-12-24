@@ -10,7 +10,9 @@ try:
     from apgi_framework.utils.deprecation import warn_deprecated_module
 
     warn_deprecated_module("Assistant_GUI", "apgi_gui.main", since="1.1.0", removal="2.0.0")
-except ImportError:  # framework not importable: the README and docstring still state the deprecation
+except (
+    ImportError
+):  # framework not importable: the README and docstring still state the deprecation
     pass
 
 import csv
@@ -5356,17 +5358,8 @@ Energy Usage:
             if not hasattr(self, "metrics_text") or not self.metrics_text.winfo_exists():
                 return
 
-            # Create a mock response if no last_response exists
             if not hasattr(self, "last_response"):
-                self.last_response = {
-                    "cognitive_state": {
-                        "primary_state": "WORKING",
-                        "confidence": 0.85,
-                        "surprise": 0.2,
-                        "coherence": 0.75,
-                        "dominant_frequency": "beta",
-                    }
-                }
+                return  # nothing measured yet
 
             self.update_cognitive_display(self.last_response)
         except Exception as e:
@@ -5383,18 +5376,8 @@ Energy Usage:
             ):
                 return
 
-            # Create a mock response if no last_response exists
             if not hasattr(self, "last_response"):
-                self.last_response = {
-                    "oscillatory_data": {
-                        "delta": 0.3,
-                        "theta": 0.2,
-                        "alpha": 0.25,
-                        "beta": 0.15,
-                        "gamma_low": 0.07,
-                        "gamma_high": 0.03,
-                    }
-                }
+                return  # nothing measured yet
 
             self.update_oscillatory_display(self.last_response)
         except Exception as e:
@@ -5411,18 +5394,8 @@ Energy Usage:
             ):
                 return
 
-            # Create a mock response if no last_response exists
             if not hasattr(self, "last_response"):
-                self.last_response = {
-                    "biofeedback": {
-                        "recommendation": "deep_breathing",
-                        "state": "relaxed",
-                        "hr": 70,
-                        "hrv": 50,
-                        "resp": 16,
-                        "eda": 5.0,
-                    }
-                }
+                return  # nothing measured yet
 
             self.update_biofeedback_display(self.last_response)
         except Exception as e:

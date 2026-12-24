@@ -115,7 +115,10 @@ class Settings:
             "/apgi/jwt_public_key"
         ) or os.getenv("JWT_PUBLIC_KEY")
 
-        self.jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "RS256")
+        # RS256 needs a key pair. With only JWT_SECRET_KEY set, sign with that secret.
+        self.jwt_algorithm: str = os.getenv("JWT_ALGORITHM") or (
+            "RS256" if self.jwt_private_key and self.jwt_public_key else "HS256"
+        )
         self.jwt_access_token_expire_minutes: int = DEFAULT_JWT_ACCESS_TOKEN_EXPIRE_MINUTES
         self.jwt_refresh_token_expire_days: int = DEFAULT_JWT_REFRESH_TOKEN_EXPIRE_DAYS
 
@@ -193,6 +196,14 @@ class Settings:
 
     def __post_init__(self) -> None:
         """Validate critical security settings after initialization."""
+        if self.jwt_algorithm.startswith("RS") and not (
+            self.jwt_private_key and self.jwt_public_key
+        ):
+            raise ValueError(
+                f"CRITICAL: JWT_ALGORITHM is {self.jwt_algorithm}, which needs JWT_PRIVATE_KEY and "
+                "JWT_PUBLIC_KEY. Set both, or remove JWT_ALGORITHM to sign with JWT_SECRET_KEY."
+            )
+
         # Handle JWT secret key for development vs production
         if not self.jwt_secret_key:
             if self.environment.lower() == "development":

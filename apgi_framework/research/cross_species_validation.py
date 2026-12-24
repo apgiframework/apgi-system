@@ -129,6 +129,7 @@ class CrossSpeciesValidator:
         self.significance_threshold = significance_threshold
         self.scaler = StandardScaler()
         self.species_params = self._initialize_species_parameters()
+        self.signatures: List[CrossSpeciesSignature] = []
 
         logger.info(f"CrossSpeciesValidator initialized with threshold {significance_threshold}")
 
@@ -237,6 +238,7 @@ class CrossSpeciesValidator:
             signature.latency = self._extract_latency(signature)
         if signature.frequency is None:
             signature.frequency = self._extract_frequency(signature)
+        self.signatures.append(signature)
 
         logger.info(
             f"Added {signature.signature_type.value} signature for {signature.species.value}"
@@ -332,7 +334,7 @@ class CrossSpeciesValidator:
             f"Comparing {signature_type.value} between {species1.value} and {species2.value}"
         )
 
-        # Get signatures for both species (would retrieve from database in production)
+        # Get signatures for both species
         signatures1 = self._get_signatures_for_species(species1, signature_type)
         signatures2 = self._get_signatures_for_species(species2, signature_type)
 
@@ -380,10 +382,12 @@ class CrossSpeciesValidator:
     def _get_signatures_for_species(
         self, species: Species, signature_type: NeuralSignatureType
     ) -> List[CrossSpeciesSignature]:
-        """Get signatures for a specific species (mock implementation)."""
-        # In production, this would retrieve from database
-        # For now, return mock data
-        return []
+        """Signatures added with :meth:`add_signature` for this species and type."""
+        return [
+            sig
+            for sig in self.signatures
+            if sig.species == species and sig.signature_type == signature_type
+        ]
 
     def _extract_features_batch(self, signatures: List[CrossSpeciesSignature]) -> np.ndarray:
         """Extract features from a batch of signatures."""

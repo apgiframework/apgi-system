@@ -182,8 +182,9 @@ class TestCoreEquation:
             intero_precision=1.5,
         )
 
-        assert isinstance(result, (int, float, np.number))
-        assert result >= 0
+        # Centered, signed drive: 2.0 * (0.5 - m0) + 1.5 * (0.3 - m0)
+        m0 = np.sqrt(2 / np.pi)
+        assert result == pytest.approx(2.0 * (0.5 - m0) + 1.5 * (0.3 - m0))
 
     def test_calculate_with_different_parameters(self):
         """Test calculation with different parameter sets."""
@@ -200,8 +201,8 @@ class TestCoreEquation:
 
         for extero_e, intero_e, extero_p, intero_p in params:
             result = eq.calculate_surprise(extero_e, intero_e, extero_p, intero_p)
-            assert isinstance(result, (int, float, np.number))
-            assert result >= 0
+            m0 = np.sqrt(2 / np.pi)
+            assert result == pytest.approx(extero_p * (extero_e - m0) + intero_p * (intero_e - m0))
 
     def test_calculate_ignition_probability(self):
         """Test ignition probability calculation."""
@@ -223,7 +224,7 @@ class TestCoreEquation:
 
         # Test with zero prediction errors
         result = eq.calculate_surprise(0.0, 0.0, 2.0, 1.5)
-        assert result == 0.0
+        assert result == pytest.approx(-3.5 * np.sqrt(2 / np.pi))
 
 
 class TestCoreModels:
@@ -299,7 +300,7 @@ class TestCoreThreshold:
 
         manager = ThresholdManager()
         assert manager is not None
-        assert manager.baseline_threshold == 3.5
+        assert manager.baseline_threshold == 0.35
 
     def test_threshold_manager_with_threshold(self):
         """Test manager with specific threshold."""
@@ -421,8 +422,8 @@ class TestCoreDataModels:
         assert params.extero_error == 1.0
         assert params.intero_error == 0.8
         assert params.somatic_gain == 1.2
-        assert params.threshold == 3.5
-        assert params.steepness == 2.0
+        assert params.threshold == 0.35
+        assert params.steepness == 5.0
 
 
 class TestCorePrecision:
@@ -715,15 +716,17 @@ class TestAPGIEquationExtended:
         """Test surprise calculation with edge cases."""
         equation = APGIEquation()
 
-        # Zero prediction errors - this should work with positive precision
-        surprise_zero = equation.calculate_surprise(0.0, 0.0, 2.0, 1.5)
-        assert surprise_zero == 0.0
+        # Zero errors sit below the expected noise magnitude m0, so the drive is negative
+        m0 = np.sqrt(2 / np.pi)
+        assert equation.calculate_surprise(0.0, 0.0, 2.0, 1.5) == pytest.approx(-3.5 * m0)
 
-        # Negative prediction errors (squared, so sign doesn't matter)
-        # Implementation uses: S = 0.5 * Pi_e * eps_e^2 + 0.5 * Pi_i * eps_i^2
-        surprise_neg = equation.calculate_surprise(-0.5, -0.3, 2.0, 1.5)
-        expected_neg = 0.5 * 2.0 * (0.5**2) + 0.5 * 1.5 * (0.3**2)
-        assert abs(surprise_neg - expected_neg) < 1e-10
+        # Errors at m0 carry no evidence
+        assert equation.calculate_surprise(m0, m0, 2.0, 1.5) == pytest.approx(0.0, abs=1e-12)
+
+        # The sign of an error does not matter
+        assert equation.calculate_surprise(-0.5, -0.3, 2.0, 1.5) == pytest.approx(
+            equation.calculate_surprise(0.5, 0.3, 2.0, 1.5)
+        )
 
     def test_equation_calculate_ignition_probability_edge_cases(self):
         """Test ignition probability with edge cases."""

@@ -5,7 +5,7 @@ for ATP flux estimation) and the existing APGI ignition and metabolic budget sys
 
 Key Features:
 -------------
-1. Dynamic κ estimation during ignition events (replacing static order-of-magnitude values)
+1. Model-based κ estimates (ATP per bit, uncalibrated) for ignition events
 2. Real-time ATP flux tracking integrated with Global Workspace broadcasting
 3. Biophysically-grounded metabolic cost for glutamate recycling and ion pumping
 4. Metabolic budget updates based on Neural Mass Model predictions
@@ -55,7 +55,7 @@ class IntegratedMetabolicSystem:
     3. Ignition cost prediction and actual cost tracking
 
     The system computes κ using:
-        κ = ATP_total / (bits × kT × ln(2))
+        κ = ATP_total / bits
 
     where ATP_total is estimated from Neural Mass Model dynamics.
     """
@@ -185,7 +185,7 @@ class IntegratedMetabolicSystem:
                     ignition_duration_ms=self.ignition_duration_ms,
                 )
                 self.ignition_count += 1
-                self.kappa_history.append(ignition_cost["kappa_landauer"])
+                self.kappa_history.append(ignition_cost["kappa_atp_per_bit"])
                 self.ignition_cost_history.append(ignition_cost)
                 self.total_atp_consumed += ignition_cost["atp_total"]
 
@@ -226,24 +226,24 @@ class IntegratedMetabolicSystem:
 
         return float(input_drive)
 
-    def get_current_kappa(self, use_recent_average: bool = True) -> float:
+    def get_current_kappa(self, use_recent_average: bool = True) -> Optional[float]:
         """Get the current κ value for thermodynamic calculations.
 
-        If dynamic kappa is enabled, returns NMM-based estimate.
-        Otherwise returns static configuration value.
+        With dynamic κ enabled this is the neural-mass estimate; otherwise it is
+        ``thermodynamic.static_kappa``. There is no default: SSOT v1.2 gives κ no value.
 
         Args:
             use_recent_average: Use average of recent κ values for stability
 
         Returns:
-            Current κ value (ATP cost per bit normalized by Landauer limit)
+            κ in ATP per bit, or None when no estimate or declared value exists
         """
         if self.use_dynamic_kappa and self.vml is not None:
             return self.vml.get_dynamic_kappa(use_recent_average)
 
-        # Return static κ from config (order-of-magnitude fallback)
         thermo_config = self.config.get("thermodynamic", {})
-        return thermo_config.get("static_kappa", 1.0e6)
+        static = thermo_config.get("static_kappa")
+        return None if static is None else float(static)
 
     def compute_ignition_cost_estimate(
         self,
@@ -268,8 +268,8 @@ class IntegratedMetabolicSystem:
             # Return fallback estimate based on static ignition cost
             static_cost = self.config.get("thermodynamic", {}).get("ignition_cost", 7.5)
             return {
-                "atp_total_estimate": static_cost * 1e12,  # Rough conversion
-                "kappa_landauer": 1.0e6,  # Default order-of-magnitude
+                "ignition_cost_budget_units": static_cost,
+                "kappa_atp_per_bit": self.get_current_kappa(),
                 "is_estimate": True,
                 "method": "static_fallback",
             }
@@ -429,11 +429,11 @@ class MetabolicIgnitionAdapter:
             },
         }
 
-    def get_kappa_for_cost_update(self) -> float:
+    def get_kappa_for_cost_update(self) -> Optional[float]:
         """Get current κ value for metabolic cost calculations.
 
         Returns:
-            Current κ (dynamic or static based on configuration)
+            κ in ATP per bit, or None when undeclared
         """
         return self.metabolic_system.get_current_kappa()
 

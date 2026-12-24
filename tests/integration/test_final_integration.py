@@ -712,6 +712,10 @@ class TestErrorHandlingInBundledEnv:
             # Clean up
             Path(invalid_file).unlink()
 
+    @pytest.mark.skipif(
+        not hasattr(os, "geteuid") or os.geteuid() == 0,
+        reason="file permissions do not bind root or Windows users",
+    )
     def test_permission_denied_handling(self):
         """
         Test that permission denied errors are handled gracefully.

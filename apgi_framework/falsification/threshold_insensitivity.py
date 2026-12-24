@@ -2,7 +2,9 @@
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, cast
+from typing import Any, Dict, List, Optional, cast
+
+import numpy as np
 
 
 class ThresholdInsensitivityTest:
@@ -13,9 +15,10 @@ class ThresholdInsensitivityTest:
     conclusions about framework validity.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, random_seed: Optional[int] = None) -> None:
         """Initialize the test with default parameters."""
         self.logger = logging.getLogger(__name__)
+        self.rng = np.random.default_rng(random_seed)
         self.base_thresholds = {
             "p3b_amplitude": 5.0,
             "gamma_plv": 0.3,
@@ -35,8 +38,6 @@ class ThresholdInsensitivityTest:
         Returns:
             Dictionary containing test results and sensitivity analysis
         """
-        import numpy as np
-
         # Test different threshold configurations
         threshold_configs = []
         results_by_config = []
@@ -82,6 +83,7 @@ class ThresholdInsensitivityTest:
 
         return {
             "status": "completed",
+            "data_source": "simulated trials; not empirical data",
             "test_name": "ThresholdInsensitivityTest",
             "timestamp": datetime.now().isoformat(),
             "n_trials_per_config": n_trials,
@@ -99,16 +101,14 @@ class ThresholdInsensitivityTest:
 
     def _run_configuration_simulation(self, n_trials: int, thresholds: dict) -> dict:
         """Run simulation for a specific threshold configuration."""
-        import numpy as np
-
         falsifying_trials = 0
 
         for trial in range(n_trials):
             # Simulate neural data
-            p3b_amp = np.random.normal(6, 2)  # μV
-            gamma_plv = np.random.beta(3, 7)  # Phase locking value
-            bold_act = np.random.normal(0.12, 0.05)  # Percent signal change
-            pci_val = np.random.normal(0.35, 0.1)  # PCI value
+            p3b_amp = self.rng.normal(6, 2)  # μV
+            gamma_plv = self.rng.beta(3, 7)  # Phase locking value
+            bold_act = self.rng.normal(0.12, 0.05)  # Percent signal change
+            pci_val = self.rng.normal(0.35, 0.1)  # PCI value
 
             # Check if signatures meet thresholds
             signatures_met = (
@@ -119,8 +119,8 @@ class ThresholdInsensitivityTest:
             )
 
             # Simulate consciousness measures
-            forced_choice_acc = np.random.beta(8, 4) if signatures_met else np.random.beta(4, 8)
-            confidence = forced_choice_acc + np.random.normal(0, 0.1)
+            forced_choice_acc = self.rng.beta(8, 4) if signatures_met else self.rng.beta(4, 8)
+            confidence = forced_choice_acc + self.rng.normal(0, 0.1)
             confidence = np.clip(confidence, 0, 1)
 
             consciousness_met = (
@@ -140,12 +140,12 @@ class ThresholdInsensitivityTest:
     def _interpret_sensitivity(self, sensitivity: float) -> str:
         """Interpret the sensitivity results."""
         if sensitivity > 1.0:
-            return "Extremely high threshold sensitivity - framework falsified"
+            return "Extremely high threshold sensitivity in the simulated trials"
         elif sensitivity > 0.5:
-            return "High threshold sensitivity - framework unreliable"
+            return "High threshold sensitivity in the simulated trials"
         elif sensitivity > 0.2:
-            return "Moderate threshold sensitivity - framework questionable"
+            return "Moderate threshold sensitivity in the simulated trials"
         elif sensitivity > 0.1:
-            return "Low threshold sensitivity - framework reasonably robust"
+            return "Low threshold sensitivity in the simulated trials"
         else:
-            return "Very low threshold sensitivity - framework highly robust"
+            return "Very low threshold sensitivity in the simulated trials"

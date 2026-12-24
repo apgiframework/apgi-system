@@ -212,8 +212,10 @@ class PrecisionWeighting:
         ne_effect = self.neuromodulator_effects.get("norepinephrine", 1.5)
         ach_effect = self.neuromodulator_effects.get("acetylcholine", 1.2)
 
-        extero_prec *= 1.0 + ne_level * (ne_effect - 1.0)
-        intero_prec *= 1.0 + ach_level * (ach_effect - 1.0)
+        # SSOT v1.2 routes ACh to exteroceptive precision (EQ-PREC-ACH-1) and NE to
+        # interoceptive precision (EQ-PREC-SM-1). A tonic level of 0.5 is gain 1.
+        extero_prec *= 1.0 + 2.0 * (ach_level - 0.5) * (ach_effect - 1.0)
+        intero_prec *= 1.0 + 2.0 * (ne_level - 0.5) * (ne_effect - 1.0)
 
         # Apply attention modulation
         if attention_target is not None:

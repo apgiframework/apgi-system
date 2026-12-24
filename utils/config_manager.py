@@ -124,25 +124,25 @@ class ModelParameters:
     """Default model parameters for APGI formal model."""
 
     # Timescales (in seconds)
-    tau_S: float = 0.5  # 500 ms (Range: 100-1000ms)
-    tau_theta: float = 30.0  # 30 s   (Range: 5-60s)
+    tau_S: float = 0.3  # 300 ms (range 200-500 ms)
+    tau_theta: float = 20.0  # 20 s (range 10-30 s)
 
     # Threshold parameters
-    theta_0: float = 0.5  # Baseline threshold (Range: 0.1-1.0 AU)
+    theta_0: float = 0.35  # Baseline threshold (range 0.25-0.85 AU)
 
     # Sigmoid parameters
-    alpha: float = 5.0  # Sharpness (Range: 3.0-8.0)
+    alpha: float = 5.0  # Sharpness (range 2-7.5)
 
-    # Sensitivities
-    gamma_M: float = -0.3  # Metabolic sensitivity (Range: -0.5 to 0.5)
-    gamma_A: float = 0.1  # Arousal sensitivity (Range: -0.3 to 0.3)
+    # Reduced-form threshold coefficients (EQ-ALLO-R1)
+    gamma_M: float = 0.01  # Metabolic coefficient, AU/s (fitted; placeholder)
+    gamma_A: float = 0.01  # Arousal coefficient, AU/s (fitted; placeholder)
 
     # Reset dynamics
-    rho: float = 0.7  # Reset fraction (Range: 0.3-0.9)
+    rho: float = 0.3  # Fraction of S retained at ignition (range 0.1-0.5)
 
-    # Noise strengths
-    sigma_S: float = 0.05
-    sigma_theta: float = 0.02
+    # Noise strengths (extension; the canonical v1.2 core has none)
+    sigma_S: float = 0.0
+    sigma_theta: float = 0.0
 
 
 @dataclass
@@ -224,17 +224,17 @@ class ConfigManager:
                 "model": {
                     "type": "object",
                     "properties": {
-                        "tau_S": {"type": "number", "minimum": 0.1, "maximum": 1.0},
+                        "tau_S": {"type": "number", "minimum": 0.2, "maximum": 0.5},
                         "tau_theta": {
                             "type": "number",
-                            "minimum": 5.0,
-                            "maximum": 60.0,
+                            "minimum": 10.0,
+                            "maximum": 30.0,
                         },
-                        "theta_0": {"type": "number", "minimum": 0.1, "maximum": 1.0},
-                        "alpha": {"type": "number", "minimum": 1.0, "maximum": 15.0},
+                        "theta_0": {"type": "number", "minimum": 0.25, "maximum": 0.85},
+                        "alpha": {"type": "number", "minimum": 2.0, "maximum": 7.5},
                         "gamma_M": {"type": "number", "minimum": -0.5, "maximum": 0.5},
-                        "gamma_A": {"type": "number", "minimum": -0.3, "maximum": 0.3},
-                        "rho": {"type": "number", "minimum": 0.3, "maximum": 0.9},
+                        "gamma_A": {"type": "number", "minimum": -0.5, "maximum": 0.5},
+                        "rho": {"type": "number", "minimum": 0.1, "maximum": 0.5},
                         "sigma_S": {"type": "number", "minimum": 0.0, "maximum": 1.0},
                         "sigma_theta": {
                             "type": "number",
@@ -324,9 +324,7 @@ class ConfigManager:
                 ValueError,
                 KeyError,
             ) as e:
-                apgi_logger.log_error_with_context(
-                    e, {"operation": "load_config", "file": str(self.config_file)}
-                )
+                log_error(e, {"operation": "load_config", "file": str(self.config_file)})
                 apgi_logger.logger.warning(f"Using default configuration due to error: {e}")
         else:
             self._save_default_config()
@@ -740,33 +738,33 @@ class ConfigManager:
         default_profiles = [
             {
                 "name": "anxiety-disorder",
-                "description": "Optimized for anxiety disorder research",
+                "description": "Illustrative parameters for anxiety disorder simulations. Not fitted to data.",
                 "category": "disorder",
                 "tags": ["anxiety", "clinical", "research"],
                 "parameters": {
                     "model": {
-                        "tau_S": 0.3,
-                        "tau_theta": 20.0,
-                        "theta_0": 0.4,
-                        "alpha": 12.0,
-                        "gamma_M": -0.4,
-                        "gamma_A": 0.15,
+                        "tau_S": 0.27,
+                        "tau_theta": 15.45,
+                        "theta_0": 0.45,
+                        "alpha": 5.18,
+                        "gamma_M": -0.013,
+                        "gamma_A": 0.005,
                     }
                 },
             },
             {
                 "name": "adhd",
-                "description": "Optimized for ADHD research",
+                "description": "Illustrative parameters for ADHD simulations. Not fitted to data.",
                 "category": "disorder",
                 "tags": ["adhd", "attention", "clinical"],
                 "parameters": {
                     "model": {
-                        "tau_S": 0.7,
-                        "tau_theta": 40.0,
-                        "theta_0": 0.6,
-                        "alpha": 8.0,
-                        "gamma_M": -0.2,
-                        "gamma_A": 0.2,
+                        "tau_S": 0.4,
+                        "tau_theta": 22.73,
+                        "theta_0": 0.58,
+                        "alpha": 4.03,
+                        "gamma_M": -0.007,
+                        "gamma_A": 0.007,
                     }
                 },
             },
@@ -814,25 +812,25 @@ class ConfigManager:
 # Core parameters for the APGI formal model
 model:
   # Timescales (in seconds)
-  tau_S: 0.5      # Surprise accumulation timescale (100-1000ms)
-  tau_theta: 30.0 # Threshold adaptation timescale (5-60s)
+  tau_S: 0.3      # Surprise accumulation timescale (200-500 ms)
+  tau_theta: 20.0 # Threshold adaptation timescale (10-30 s)
 
   # Threshold parameters
-  theta_0: 0.5    # Baseline threshold (0.1-1.0 AU)
+  theta_0: 0.35    # Baseline threshold (0.25-0.85 AU)
 
   # Sigmoid parameters
-  alpha: 10.0     # Sigmoid sharpness (1-15)
+  alpha: 5.0     # Sigmoid sharpness (2-7.5)
 
   # Sensitivities
-  gamma_M: -0.3   # Metabolic sensitivity (-0.5 to 0.5)
-  gamma_A: 0.1    # Arousal sensitivity (-0.3 to 0.3)
+  gamma_M: 0.01   # Metabolic coefficient, AU/s (fitted; placeholder)
+  gamma_A: 0.01    # Arousal coefficient, AU/s (fitted; placeholder)
 
   # Reset dynamics
-  rho: 0.7        # Reset fraction (0.3-0.9)
+  rho: 0.3        # Fraction of S retained at ignition (0.1-0.5)
 
-  # Noise strengths
-  sigma_S: 0.05
-  sigma_theta: 0.02
+  # Noise strengths (extension; the canonical v1.2 core has none)
+  sigma_S: 0.0
+  sigma_theta: 0.0
 
 # Simulation Configuration
 # ----------------------
@@ -1373,7 +1371,7 @@ if __name__ == "__main__":
     print(f"  Logging level: {config.logging.level}")
 
     # Test parameter setting
-    set_parameter("model", "tau_S", 0.8)
+    set_parameter("model", "tau_S", 0.4)
     print(f"Updated model tau_S: {config.model.tau_S}")
 
     # Test environment overrides

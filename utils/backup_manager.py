@@ -22,7 +22,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import IO, Any, Dict, List, Optional, Union
 
 # Add project root to Python path for direct execution
 if __name__ == "__main__":
@@ -68,7 +68,7 @@ class BackupManager:
 
     def __init__(self, backup_dir: Union[str, Path] = "backups"):
         self.backup_dir = Path(backup_dir)
-        self.backup_dir.mkdir(exist_ok=True)
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
 
         # Project root directory
         self.project_root = Path(__file__).parent.parent
@@ -132,8 +132,12 @@ class BackupManager:
 
     def _generate_backup_id(self) -> str:
         """Generate unique backup ID."""
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        return f"backup_{timestamp}"
+        base = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        backup_id, n = base, 1
+        while any((self.backup_dir / f"{backup_id}{ext}").exists() for ext in (".zip", ".tar")):
+            n += 1
+            backup_id = f"{base}_{n}"
+        return backup_id
 
     def _calculate_checksum(self, file_path: Path) -> str:
         """Calculate SHA-256 checksum of file."""
@@ -333,11 +337,10 @@ class BackupManager:
         """List all available backups."""
         backups = []
 
-        for backup_file in self.backup_dir.glob("*.zip"):
-            backup_id = backup_file.stem
-            metadata_file = self.backup_dir / f"{backup_id}_metadata.json"
+        for metadata_file in self.backup_dir.glob("*_metadata.json"):
+            backup_id = metadata_file.name[: -len("_metadata.json")]
 
-            if metadata_file.exists():
+            if any((self.backup_dir / f"{backup_id}{ext}").exists() for ext in (".zip", ".tar")):
                 try:
                     with open(metadata_file, "r") as f:
                         metadata = json.load(f)
@@ -411,6 +414,34 @@ class BackupManager:
                 apgi_logger.logger.error(f"Error restoring backup {backup_id}: {e}")
                 return False
 
+    def _restore_member(
+        self, name: str, source: Optional[IO[bytes]], target_dir: Path, overwrite: bool
+    ) -> bool:
+        """Write one archived file. Existing files stay untouched unless ``overwrite``."""
+        root = target_dir.resolve()
+        target_path = (root / name).resolve()
+        if not target_path.is_relative_to(root):
+            apgi_logger.logger.error(f"Refusing path outside the restore directory: {name}")
+            return False
+        if source is None:
+            apgi_logger.logger.error(f"Not a regular file in the backup: {name}")
+            return False
+        if target_path.exists() and not overwrite:
+            apgi_logger.logger.warning(f"Skipping existing file: {target_path}")
+            return True
+        try:
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(target_path, "wb") as target:
+                shutil.copyfileobj(source, target)
+        except OSError as e:
+            apgi_logger.logger.error(f"Error extracting {name}: {e}")
+            return False
+        return True
+
+    def _select(self, names: List[str], components: Optional[List[str]]) -> List[str]:
+        names = [n for n in names if n != "backup_info.json"]
+        return self._filter_files_by_components(names, components) if components else names
+
     def _restore_zip_backup(
         self,
         backup_file: Path,
@@ -420,38 +451,10 @@ class BackupManager:
     ) -> bool:
         """Restore from ZIP backup."""
         with zipfile.ZipFile(backup_file, "r") as zipf:
-            file_list = zipf.namelist()
-
-            # Filter files if components specified
-            if components:
-                file_list = self._filter_files_by_components(file_list, components)
-
-            for file_path in file_list:
-                # Skip metadata files
-                if file_path.endswith("backup_info.json"):
-                    continue
-
-                # Extract file
-                try:
-                    target_path = target_dir / file_path
-
-                    # Check if file exists
-                    if target_path.exists() and not overwrite:
-                        apgi_logger.logger.warning(f"Skipping existing file: {target_path}")
-                        continue
-
-                    # Create parent directories
-                    target_path.parent.mkdir(parents=True, exist_ok=True)
-
-                    # Extract file
-                    with zipf.open(file_path) as source:
-                        with open(target_path, "wb") as target:
-                            shutil.copyfileobj(source, target)
-
-                except (OSError, PermissionError) as e:
-                    apgi_logger.logger.error(f"Error extracting {file_path}: {e}")
-                    return False
-
+            for name in self._select(zipf.namelist(), components):
+                with zipf.open(name) as source:
+                    if not self._restore_member(name, source, target_dir, overwrite):
+                        return False
         return True
 
     def _restore_tar_backup(
@@ -463,31 +466,10 @@ class BackupManager:
     ) -> bool:
         """Restore from TAR backup."""
         with tarfile.open(backup_file, "r") as tarf:
-            file_list = tarf.getnames()
-
-            # Filter files if components specified
-            if components:
-                file_list = self._filter_files_by_components(file_list, components)
-
-            for file_path in file_list:
-                # Skip metadata files
-                if file_path.endswith("backup_info.json"):
-                    continue
-
-                try:
-                    # Extract file
-                    tarf.extract(file_path, target_dir)
-
-                    # Check overwrite condition
-                    target_path = target_dir / file_path
-                    if target_path.exists() and not overwrite:
-                        apgi_logger.logger.warning(f"Skipping existing file: {target_path}")
-                        target_path.unlink()
-
-                except (OSError, PermissionError) as e:
-                    apgi_logger.logger.error(f"Error extracting {file_path}: {e}")
+            for name in self._select(tarf.getnames(), components):
+                source = tarf.extractfile(name)
+                if not self._restore_member(name, source, target_dir, overwrite):
                     return False
-
         return True
 
     def _filter_files_by_components(self, file_list: List[str], components: List[str]) -> List[str]:
@@ -503,7 +485,7 @@ class BackupManager:
             for path_pattern in component_config["paths"]:
                 # Add files matching component paths
                 for file_path in file_list:
-                    if file_path.startswith(path_pattern.rstrip("/")):
+                    if file_path.startswith(path_pattern):
                         filtered_files.append(file_path)
 
         return list(set(filtered_files))  # Remove duplicates
@@ -613,7 +595,8 @@ class BackupManager:
         try:
             if backup_file.suffix == ".zip":
                 with zipfile.ZipFile(backup_file, "r") as zipf:
-                    zipf.testzip()
+                    if zipf.testzip() is not None:
+                        return False
             else:
                 with tarfile.open(backup_file, "r") as tarf:
                     tarf.getmembers()

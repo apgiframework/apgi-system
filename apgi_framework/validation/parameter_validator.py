@@ -79,14 +79,14 @@ class ParameterValidator:
         ),
         "somatic_gain": (0.01, 5.0, "Somatic gain must be positive (typical: 0.5-2.0)"),
         "threshold": (
-            0.1,
+            0.01,
             10.0,
-            "Ignition threshold must be positive (typical: 2.0-5.0)",
+            "Ignition threshold must be positive (typical: 0.25-0.85)",
         ),
         "steepness": (
             0.1,
             10.0,
-            "Steepness parameter must be positive (typical: 1.0-3.0)",
+            "Steepness parameter must be positive (typical: 2.0-7.5)",
         ),
     }
 
@@ -224,9 +224,9 @@ class ParameterValidator:
                     )
 
             if param_name == "threshold":
-                if value < 2.0:
+                if value < 0.25:
                     suggestions.append(f"Low threshold ({value}) makes ignition easier to trigger")
-                elif value > 5.0:
+                elif value > 0.85:
                     suggestions.append(f"High threshold ({value}) makes ignition harder to trigger")
 
         # Cross-parameter validation
