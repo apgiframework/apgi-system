@@ -25,19 +25,11 @@ def observation_strategy(dim: int = 256) -> st.SearchStrategy[NDArray[np.float64
     SearchStrategy
         Strategy for generating observation vectors
     """
-    return st.builds(
-        np.array,
-        st.lists(
-            st.lists(
-                st.floats(min_value=-10.0, max_value=10.0, allow_nan=False, allow_infinity=False),
-                min_size=dim,
-                max_size=dim,
-            ),
-            min_size=1,
-            max_size=1,
-        ),
-        st.just(np.float64),
-    )
+    return st.lists(
+        st.floats(min_value=-10.0, max_value=10.0, allow_nan=False, allow_infinity=False),
+        min_size=dim,
+        max_size=dim,
+    ).map(lambda values: np.array(values, dtype=np.float64))
 
 
 def error_variance_strategy() -> st.SearchStrategy[float]:
@@ -92,17 +84,14 @@ def belief_states() -> st.SearchStrategy[NDArray[np.float64]]:
     SearchStrategy
         Strategy for generating probability distributions
     """
-    return st.builds(
-        np.array,
-        st.lists(
-            st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False),
-            min_size=2,  # type: ignore[arg-type]
-            max_size=10,  # type: ignore[arg-type]
-        ),
-        st.just(np.float64),
-    ).map(
-        lambda x: x / np.sum(x)
-    )  # Normalize to sum to 1
+    weights = st.lists(
+        st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False),
+        min_size=2,
+        max_size=10,
+    ).filter(
+        lambda values: sum(values) > 1e-6
+    )  # all zeros can't be normalised
+    return weights.map(lambda values: np.array(values, dtype=np.float64) / sum(values))
 
 
 def precision_values() -> st.SearchStrategy[float]:

@@ -13,7 +13,7 @@ import redis.asyncio as redis
 from celery import Celery  # type: ignore
 from sqlalchemy import text
 
-from apgi_framework.__version__ import __version__
+from apgi_framework import __version__
 from api.celery_app import celery_app as default_celery_app
 from api.database.connection import get_db_context
 

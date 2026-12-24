@@ -237,7 +237,7 @@ def test_config_strategy_generates_valid_configs(config: dict[str, Any]) -> None
 
     # Check ignition config
     assert "baseline_threshold" in config["ignition"]
-    assert 1.0 <= config["ignition"]["baseline_threshold"] <= 5.0
+    assert 0.25 <= config["ignition"]["baseline_threshold"] <= 0.85
 
 
 @given(precision_weighted_error_strategy())

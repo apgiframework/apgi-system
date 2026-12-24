@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 # Add project root to path
-sys.path.insert(0, str(Path(__file__).parent))
+UTILS_DIR = Path(__file__).resolve().parent.parent / "utils"
+sys.path.insert(0, str(UTILS_DIR))
 
 
 def test_dependency_checker():
@@ -129,7 +130,7 @@ def test_logging_config():
 
 def test_utils_directory_structure():
     """Test utils directory structure."""
-    utils_dir = Path(__file__).parent
+    utils_dir = UTILS_DIR
 
     assert utils_dir.exists(), "Utils directory does not exist"
     assert utils_dir.is_dir(), "Utils path is not a directory"

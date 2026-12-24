@@ -1,6 +1,9 @@
 """What an installed wheel needs has to be inside the packages it ships."""
 
 import ast
+import os
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -71,3 +74,14 @@ def test_production_check_is_met_by_the_api_extra():
     api = {Requirement(spec).name.lower() for spec in extras["api"]}
     needed = {i.get("package_name", n).lower() for n, i in SECURITY_DEPENDENCIES.items()}
     assert needed <= api
+
+
+def test_importing_the_version_module_keeps_the_version_string():
+    code = (
+        "import apgi_framework, importlib, api.services.health_check;"
+        "importlib.import_module('apgi_framework.__version__');"
+        "assert isinstance(apgi_framework.__version__, str)"
+    )
+    env = {**os.environ, "ENVIRONMENT": "development"}
+    done = subprocess.run([sys.executable, "-c", code], env=env, cwd=ROOT, capture_output=True)
+    assert done.returncode == 0, done.stderr[-500:]

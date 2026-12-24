@@ -4,6 +4,9 @@ A comprehensive platform for implementing and validating the Allostatic Precisio
 (APGI) Framework through systematic testing.
 """
 
+# Load the submodule first. Importing it later would replace the string below with the module.
+from . import __version__ as _version_module  # noqa: F401
+
 __version__ = "1.2.0"  # keep in step with __version__.py
 
 __author__ = "APGI"

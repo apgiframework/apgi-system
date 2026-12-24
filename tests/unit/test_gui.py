@@ -81,7 +81,6 @@ class TestGUIInitialization:
 
         finally:
             # Clean up
-            root.quit()
             root.destroy()
 
     def test_gui_initializes_with_default_config(self) -> None:
@@ -104,7 +103,6 @@ class TestGUIInitialization:
             assert app.max_buffer_points == 1000
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_gui_creates_all_visualization_panels(self) -> None:
@@ -126,7 +124,6 @@ class TestGUIInitialization:
             assert hasattr(app, "menu_bar")
 
         finally:
-            root.quit()
             root.destroy()
 
 
@@ -168,7 +165,6 @@ class TestPlotUpdateMechanisms:
             assert len(app.data_buffers["ignition"]) == 10
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_plot_updates_handle_empty_buffers(self) -> None:
@@ -195,7 +191,6 @@ class TestPlotUpdateMechanisms:
             assert len(app.time_buffer) == 0
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_status_labels_update_correctly(self) -> None:
@@ -230,7 +225,6 @@ class TestPlotUpdateMechanisms:
             assert True
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_record_state_captures_all_metrics(self) -> None:
@@ -285,7 +279,6 @@ class TestParameterAdjustments:
                 assert app.speed_var.get() == speed
 
         finally:
-            root.quit()
             root.destroy()
 
 
@@ -323,7 +316,6 @@ class TestManualInterventions:
             assert app.param_vars["stress"].get() > initial_stress
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_induce_stressor_intervention(self) -> None:
@@ -356,7 +348,6 @@ class TestManualInterventions:
             assert True
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_modulate_precision_intervention(self) -> None:
@@ -378,7 +369,6 @@ class TestManualInterventions:
             assert callable(app._modulate_precision)
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_reset_simulation_intervention(self) -> None:
@@ -417,7 +407,6 @@ class TestManualInterventions:
             assert app.system.time == 0
 
         finally:
-            root.quit()
             root.destroy()
 
 
@@ -466,7 +455,6 @@ class TestSimulationControl:
             assert callable(app._start_simulation)
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_generate_input_produces_valid_arrays(self) -> None:
@@ -492,7 +480,6 @@ class TestSimulationControl:
                 assert not np.any(np.isnan(input_array))
 
         finally:
-            root.quit()
             root.destroy()
 
 
@@ -521,7 +508,6 @@ class TestEventLogging:
             assert True
 
         finally:
-            root.quit()
             root.destroy()
 
     def test_update_status_changes_status_bar(self) -> None:
@@ -546,5 +532,4 @@ class TestEventLogging:
             assert True
 
         finally:
-            root.quit()
             root.destroy()

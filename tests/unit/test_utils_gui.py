@@ -78,9 +78,14 @@ def run_waiting(root: tk.Tk, gui: ScriptRunnerGUI, script: Path) -> bool:
         else:
             root.quit()
 
-    worker.start()
-    root.after(10, poll)
-    root.mainloop()  # Tk marshals worker-thread widget calls through the running main loop
+    def begin() -> None:
+        worker.start()  # from the loop, so that the worker finds one to call into
+        poll()
+
+    root.after(0, begin)
+    # A quit() left over from an earlier window ends the next loop at once, so check and go again
+    while worker.ident is None or worker.is_alive():
+        root.mainloop()
     worker.join()
     pump(root)
     return result[0]

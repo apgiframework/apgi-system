@@ -149,7 +149,7 @@ class ScriptRunnerGUI:
         self.output_scrollbar.config(command=self.output_text.yview)
 
         # Status bar
-        self.status_var = tk.StringVar(value="Ready")
+        self.status_var = tk.StringVar(master=self.root, value="Ready")
         self.status_bar = tk.Label(
             self.main_frame, textvariable=self.status_var, relief=tk.SUNKEN, anchor=tk.W
         )
