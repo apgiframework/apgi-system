@@ -74,6 +74,8 @@ rules:
   # Style and Best Practice Rules
   - id: bare-except
     pattern: |
+      try:
+        ...
       except:
         ...
     message: "Bare except clause detected. Catch specific exceptions."
