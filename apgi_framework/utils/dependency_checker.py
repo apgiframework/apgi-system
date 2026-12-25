@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-APGI System Dependency Checker
+"""APGI System Dependency Checker
 
 This module provides utilities to check for required dependencies
 at startup and provide helpful installation instructions.

@@ -6,7 +6,6 @@ Tests cover the actual functionality available in the API modules.
 """
 
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 

@@ -52,6 +52,8 @@ Results from 1.1.0 and 1.2.0 are not comparable.
 
 ### Security
 
+- `POST /v1/sessions` accepts only the name of a shipped configuration as `config_path`. It used to
+  open any file in the application folder.
 - `GET /v1/compliance/export` was open to anonymous callers. It now needs system-admin permission.
 - The request de-duplication cache ignored credentials, so one user could be served another user's
   response. Requests that carry credentials are no longer cached.
@@ -74,6 +76,7 @@ Results from 1.1.0 and 1.2.0 are not comparable.
 
 ### Fixed: other
 
+- `APGI_Application_GUI.py` reported a successful start even when components failed to load.
 - The memory monitor left Python's memory tracing on for the rest of the process, which made later
   work several times slower. It now traces only while it monitors.
 - Importing `apgi_framework.__version__` as a module replaced the version string of the package.

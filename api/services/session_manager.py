@@ -18,6 +18,7 @@ from typing import Any, Dict, Optional, Tuple
 import redis.asyncio as redis
 from sqlalchemy import select
 
+from apgi_framework.platform_utils import find_shipped_config
 from apgi_framework.system import APGISystem
 
 # Import circuit breaker utilities
@@ -96,7 +97,9 @@ class SimulationSession:
 
         # Initialize APGI system
         config_path = config.get("config_path")
-        self.apgi_simulation = APGISystem(config_path=config_path)
+        self.apgi_simulation = APGISystem(
+            config_path=str(find_shipped_config(config_path)) if config_path else None
+        )
 
         # Apply custom config overrides if provided
         if "custom_config" in config and config["custom_config"]:

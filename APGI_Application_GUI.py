@@ -1531,6 +1531,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 self.cli_handler = APGIFrameworkCLI()
                 self.log_to_console("✓ APGIFrameworkCLI initialized")
             except Exception as e:
+                initialization_success = False
                 self.error_handler.handle_error(
                     e, "APGIFrameworkCLI Initialization", ErrorSeverity.MEDIUM
                 )
@@ -1560,6 +1561,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 setattr(self, attr_name, component_instance)
                 self.log_to_console(f"✓ {component_name} initialized")
             except Exception as e:
+                initialization_success = False
                 self.error_handler.handle_error(
                     e,
                     f"{component_name} Initialization",
@@ -1586,6 +1588,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 setattr(self, attr_name, component_instance)
                 self.log_to_console(f"✓ {component_name} initialized")
             except Exception as e:
+                initialization_success = False
                 self.log_to_console(f"⚠ {component_name} initialization failed: {e}")
                 setattr(self, attr_name, None)
 
@@ -1616,6 +1619,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                         self.log_to_console(f"⚠ {test_name} not available")
 
             except Exception as e:
+                initialization_success = False
                 import traceback
 
                 error_details = traceback.format_exc()
@@ -1660,6 +1664,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 setattr(self, attr_name, component_instance)
                 self.log_to_console(f"✓ {component_name} initialized")
             except Exception as e:
+                initialization_success = False
                 self.log_to_console(f"⚠ {component_name} initialization failed: {e}")
                 setattr(self, attr_name, None)
 
@@ -1693,6 +1698,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 setattr(self, attr_name, test_instance)
                 self.log_to_console(f"✓ {test_name} initialized")
             except Exception as e:
+                initialization_success = False
                 self.log_to_console(f"⚠ {test_name} initialization failed: {e}")
                 setattr(self, attr_name, None)
 
@@ -1714,6 +1720,7 @@ class APGIFrameworkGUI(CoreActionsMixin, ctk.CTk):
                 setattr(self, attr_name, simulator_instance)
                 self.log_to_console(f"✓ {simulator_name} initialized")
             except Exception as e:
+                initialization_success = False
                 self.error_handler.handle_error(
                     e,
                     f"{simulator_name} Initialization",

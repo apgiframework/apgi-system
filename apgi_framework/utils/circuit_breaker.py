@@ -1,5 +1,4 @@
-"""
-Circuit Breaker Pattern Implementation
+"""Circuit Breaker Pattern Implementation
 
 This module provides comprehensive circuit breaker functionality for the APGI system,
 implementing fault tolerance and resilience patterns across all services and components.
@@ -78,8 +77,7 @@ class CircuitBreakerTimeoutException(CircuitBreakerException):
 
 
 class CircuitBreaker:
-    """
-    Circuit Breaker implementation with comprehensive monitoring and recovery.
+    """Circuit Breaker implementation with comprehensive monitoring and recovery.
 
     The circuit breaker prevents cascading failures by temporarily stopping
     requests to failing services, allowing them time to recover.
@@ -103,8 +101,7 @@ class CircuitBreaker:
         )
 
     def call(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-        """
-        Execute function through circuit breaker.
+        """Execute function through circuit breaker.
 
         Args:
             func: Function to execute
@@ -153,8 +150,7 @@ class CircuitBreaker:
                 raise
 
     async def call_async(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-        """
-        Execute async function through circuit breaker.
+        """Execute async function through circuit breaker.
 
         Args:
             func: Async function to execute
@@ -220,8 +216,7 @@ class CircuitBreaker:
         return False  # type: ignore[unreachable]
 
     def _execute_with_timeout(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
-        """
-        Execute function with timeout using a thread pool.
+        """Execute function with timeout using a thread pool.
         This is safer than signal.alarm() in multi-threaded/async environments.
         """
         import concurrent.futures
@@ -423,8 +418,7 @@ class CircuitBreaker:
 
 
 class CircuitBreakerRegistry:
-    """
-    Registry for managing multiple circuit breakers.
+    """Registry for managing multiple circuit breakers.
 
     Provides centralized management and monitoring of circuit breakers
     across the application.
@@ -435,8 +429,7 @@ class CircuitBreakerRegistry:
         self._lock = threading.RLock()
 
     def register(self, name: str, config: CircuitBreakerConfig) -> CircuitBreaker:
-        """
-        Register a new circuit breaker.
+        """Register a new circuit breaker.
 
         Args:
             name: Unique name for the circuit breaker
@@ -462,8 +455,7 @@ class CircuitBreakerRegistry:
             return breaker
 
     def get(self, name: str) -> Optional[CircuitBreaker]:
-        """
-        Get circuit breaker by name.
+        """Get circuit breaker by name.
 
         Args:
             name: Circuit breaker name
@@ -492,8 +484,7 @@ class CircuitBreakerRegistry:
             logger.info("All circuit breakers reset", extra={"count": len(self.breakers)})
 
     def remove(self, name: str) -> bool:
-        """
-        Remove circuit breaker.
+        """Remove circuit breaker.
 
         Args:
             name: Circuit breaker name
@@ -551,8 +542,7 @@ def circuit_breaker(
     timeout: float = 10.0,
     monitor_failures: bool = True,
 ) -> Any:
-    """
-    Decorator to apply circuit breaker pattern to functions.
+    """Decorator to apply circuit breaker pattern to functions.
 
     Args:
         func: Function to decorate (if used as @circuit_breaker)
