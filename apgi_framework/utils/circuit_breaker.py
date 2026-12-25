@@ -140,8 +140,6 @@ class CircuitBreaker:
 
             except Exception as e:
                 # Log failure details before raising
-                import logging
-
                 logging.getLogger("utils.circuit_breaker").error(
                     f"Circuit breaker '{self.config.name}' failure: {type(e).__name__}: {str(e)}",
                     exc_info=True,

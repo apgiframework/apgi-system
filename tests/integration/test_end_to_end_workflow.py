@@ -49,6 +49,7 @@ class TestEndToEndWorkflow:
 
     def setup_method(self):
         """Set up test environment."""
+        self.original_cwd = Path.cwd()
         self.temp_dir = Path(tempfile.mkdtemp())
         self.project_root = self.temp_dir / "test_project"
         self.project_root.mkdir(parents=True)
@@ -74,6 +75,7 @@ class TestEndToEndWorkflow:
 
     def teardown_method(self):
         """Clean up test environment."""
+        os.chdir(self.original_cwd)  # the tests change into temp_dir, which goes away here
         if self.temp_dir.exists():
             shutil.rmtree(self.temp_dir)
 

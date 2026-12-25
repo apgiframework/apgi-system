@@ -6,7 +6,7 @@ Provides automatic error recovery mechanisms and retry logic for transient failu
 import time
 from datetime import datetime
 from functools import wraps
-from typing import Any, Callable, Dict, List, Optional, Type
+from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
 from ..exceptions import DataError, SimulationError
 from ..logging.standardized_logging import get_logger
@@ -57,6 +57,7 @@ def with_retry(config: Optional[RetryConfig] = None) -> Any:
     """
     if config is None:
         config = RetryConfig()
+    retriable: Tuple[Type[Exception], ...] = tuple(config.retriable_exceptions)
 
     def decorator(func: Callable) -> Callable:
         @wraps(func)
@@ -68,7 +69,7 @@ def with_retry(config: Optional[RetryConfig] = None) -> Any:
                 try:
                     return func(*args, **kwargs)
 
-                except tuple(config.retriable_exceptions) as e:
+                except retriable as e:
                     last_exception = e
 
                     if attempt < config.max_attempts - 1:
