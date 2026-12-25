@@ -3,26 +3,29 @@
 This module provides resource optimization capabilities.
 """
 
+import os
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 
-# Mock classes for testing
 class ResourceOptimizer:
-    """Mock resource optimizer for testing purposes."""
+    """Chooses a worker count and records it. It measures no savings and claims none."""
 
     def __init__(self) -> None:
         self.optimization_results: Dict[str, Dict[str, Any]] = {}
         self.resource_usage: Dict[str, Any] = {}
 
     def optimize_resources(self, resource_config: Dict[str, Any]) -> Dict[str, Any]:
-        """Optimize resource usage."""
-        optimization_id = f"opt_{hash(str(resource_config)) % 10000:04d}"
+        """Cap the requested worker count at the CPUs of this machine."""
+        available = os.cpu_count() or 1
+        workers = max(1, min(int(resource_config.get("workers", available)), available))
+        optimization_id = f"opt_{len(self.optimization_results):04d}"
         result: Dict[str, Any] = {
             "optimization_id": optimization_id,
             "config": resource_config,
-            "optimized": True,
-            "resource_savings": 25.5,
-            "optimization_timestamp": "2024-01-01T00:00:00Z",
+            "workers": workers,
+            "resource_efficiency": None,
+            "optimization_timestamp": datetime.now().isoformat(),
         }
         self.optimization_results[optimization_id] = result
         return result

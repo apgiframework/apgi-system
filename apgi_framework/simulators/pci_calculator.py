@@ -171,7 +171,9 @@ class PCICalculator:
         if perturbation_sites is None:
             # Select random perturbation sites (typically 1-3 regions)
             n_sites = self.rng.randint(1, min(4, n_regions))
-            perturbation_sites = self.rng.choice(n_regions, n_sites, replace=False)
+            perturbation_sites = [
+                int(site) for site in self.rng.choice(n_regions, n_sites, replace=False)
+            ]
 
         # Simulate perturbation response
         perturbation_response = self._simulate_perturbation_response(

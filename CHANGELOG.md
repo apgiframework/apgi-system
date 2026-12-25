@@ -6,6 +6,129 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.2.0] - 2026-12-24
+
+Aligns the application with the APGI Master Technical Reference and Single Source of Truth (SSOT)
+v1.2. `docs/SSOT-V1.2-CONFORMANCE.md` records what is implemented, what is tested, what stays
+legacy, and what is still open. This release has had no independent scientific review.
+
+### Changed model behaviour
+
+Results from 1.1.0 and 1.2.0 are not comparable.
+
+- `apgi_framework/ssot/` (new) holds the canonical equations: exact leak, dt-invariant ignition
+  hazard, single reset, read-out-only effective threshold, precision clamps. The simulation, the
+  engines, the GUIs and the falsification code now call it. It passes the SSOT golden vectors.
+- The drive is centred, `Π(|z| − √(2/π))`, and signed. Accumulated surprise can be negative and is
+  never rectified.
+- Ignition is sampled from `1 − exp(−r_max·B·dt)`, not from a Bernoulli draw on `B` at every step,
+  so the event rate no longer depends on the time step.
+- θ has a floor of 0, no ceiling, and always returns to baseline. The operating point is OP-V12
+  (θ₀ = 0.62, γ_sig = 7.5, r_max = 10 per second).
+- The somatic gain enters once. Reference statistics exclude the current error. NaN and infinity
+  are rejected.
+- `neural/oscillations.py`: phases advance by 2π·f·dt (the 2π was missing), a gamma modulation
+  applies for one step and to the gamma band only (it doubled every band for good at each
+  ignition), and reading the state no longer advances time.
+- `DataPreprocessor.resample_data`: the target rate is in Hz. It was used as a bin width in seconds.
+
+### Breaking changes
+
+- `kappa_landauer` is replaced by `kappa_atp_per_bit` (ATP per bit) and `erasure_ratio`
+  (dimensionless). κ has no default value.
+- Retired ignition configuration keys are rejected by the configuration validator, with the
+  replacement named in the message.
+- `apgi_framework/analysis.py` is now `apgi_framework/analysis/system_analyzer.py`, and
+  `SystemAnalysisResult` is removed.
+- `falsification/mock_engine.py` is now `falsification/engine.py`. It runs the tests on simulated
+  data and says so in its results.
+- `ConsciousnessDetector` is removed.
+- GUI, clinical and reporting code no longer shows invented results. Actions that need data or
+  hardware report that they need it. Controller workflow result keys changed to match.
+- API sessions: pausing and resuming keeps the live simulation. Resuming used to crash.
+- `python-jose` is replaced by `cryptography`. `openpyxl` is now a dependency, because Excel export
+  needs it.
+- `SecurityValidator.validate_string_input` raises `TypeError` for anything but a string.
+
+### Security
+
+- `POST /v1/sessions` accepts only the name of a shipped configuration as `config_path`. It used to
+  open any file in the application folder.
+- `GET /v1/compliance/export` was open to anonymous callers. It now needs system-admin permission.
+- The request de-duplication cache ignored credentials, so one user could be served another user's
+  response. Requests that carry credentials are no longer cached.
+- `sanitize_for_logging` wrote the secret and removed its name. Values are now redacted, including
+  quoted, nested and `Bearer` values, before truncation.
+- `validate_file_path` accepted a sibling directory whose name began with an allowed directory's.
+- Refusals raised in the compliance middleware return 401 or 403, not 500. HTTPS redirects use 308,
+  so a POST stays a POST.
+
+### Fixed: data loss
+
+- `PersistenceLayer.restore_backup` replaced the whole database with the backup's copy, which
+  removed every experiment added since, and restored no HDF5 dataset. It now restores the one
+  experiment and leaves the others alone.
+- `delete_experiment` left the stored arrays behind.
+- NumPy arrays stored through the `sqlite` backend could not be read back.
+- Two backups made within the same second overwrote each other (`PersistenceLayer` and
+  `utils/backup_manager.py`), and restoring an archive could delete an existing file.
+- QUEST+: loading a saved session reset its posterior to the prior.
+
+### Fixed: other
+
+- `APGI_Application_GUI.py` reported a successful start even when components failed to load.
+- The memory monitor left Python's memory tracing on for the rest of the process, which made later
+  work several times slower. It now traces only while it monitors.
+- Importing `apgi_framework.__version__` as a module replaced the version string of the package.
+- `utils/cache_manager.py`: JSON values were never found again, time limits were ignored, `clear()`
+  deleted unrelated JSON files, and a corrupt entry raised an error.
+- `utils/config_manager.py`: an invalid configuration file crashed the manager. It now logs the
+  problem and uses the defaults.
+- `apgi_framework/utils/circuit_breaker.py`: a timeout returned only once the slow call had finished.
+- The deployment validator passed without checking anything. It now imports what it reports on.
+- Serialization middleware relabelled CSV and HTML responses as JSON.
+- CRCNS burst detection and firing rates, and Allen reservoir shape and format detection.
+- QUEST+ stimulus selection is vectorised.
+- Threshold fitting started from the wrong intensity, so some bootstrap fits failed silently.
+
+### Fixed: the REST API could not start or serve
+
+No test ran the real start-up, so these went unseen. `tests/unit/api/test_startup.py` now does.
+
+- Start-up called a function that did not exist where it was looked for, and stopped.
+- Every login failed with a 500 unless an RS256 key pair was configured, which nothing documented.
+  Tokens are now signed with `JWT_SECRET_KEY` (HS256) unless both PEM keys are set.
+- Creating a session failed, because the session manager used a database session bound to nothing.
+- An error in a request made the rate limiter run the same request again, up to three times.
+- Rate limits are shared between instances through Redis, as documented. Start, pause, stop and
+  reset no longer use up the limit for creating sessions, and exports have their own limit.
+- JSON export and time series failed on every live session, and time filters were ignored.
+- `/v1/health` answers without a token, with the status word only. The health probes are not
+  redirected to HTTPS. Readiness depends on the database and Redis, and no longer shows errors.
+- The database health check no longer leaves a 5-second query limit on pooled connections.
+- Response schema validation reported every response as empty.
+- Docker and Kubernetes probed paths that do not exist. `docker-compose.yml` built the API image for
+  the GUI service and did not pass the variables that production mode requires.
+
+### Fixed: installed package
+
+- An installed wheel could not start the API or create an `APGISystem`. The circuit breaker and the
+  dependency checker lived in `utils/`, and the default configuration in `config/`, and neither
+  folder is shipped. They are now inside `apgi_framework`. The old `utils` names still work from a
+  checkout.
+- The API refused to start unless torch, numba, Flask, Streamlit and pytest were installed. The
+  start-up check now asks for exactly the declared dependencies. The `api` extra includes
+  RestrictedPython, which the production check requires.
+- The GUI Docker image used Python 3.9, which the package does not support. It now uses 3.11.
+- `apgi_framework.reporting.pdf_generator` could not be imported without ReportLab.
+
+### Protocols and release metadata
+
+- Protocol bundle 1.2.0 with `AMENDMENT-2-TRACE.json`, byte-identical to `apgi-framework`.
+- `LICENSE` (MIT) added; `CITATION.cff`, `identifiers.json` and the README agree on version and DOIs.
+- `requirements.lock` is compiled with uv 0.14.0, which CI checks.
+- Tests written against functions that never existed were replaced with tests of the real ones.
+
 ## [1.1.0] - 2026-10-17
 
 Adds the APGI protocol specification 1.1.0 bundle, validator, loader, and selected verdict

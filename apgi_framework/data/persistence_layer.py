@@ -6,6 +6,7 @@ Provides unified interface for data storage using SQLite and HDF5 backends.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -64,10 +65,8 @@ class PersistenceLayer:
             path.mkdir(exist_ok=True)
 
         # Initialize backends
-        if backend == "hdf5":
-            self._init_hdf5()
-        elif backend == "hybrid":
-            # Hybrid uses HDF5 for data and SQLite for metadata
+        if backend in ("hdf5", "hybrid"):
+            # HDF5 holds the arrays; SQLite holds metadata, versions and backup records
             self._init_hdf5()
             self._init_sqlite()
         elif backend == "postgresql":
@@ -422,7 +421,7 @@ class PersistenceLayer:
         for col in df.columns:
             col_data = df[col].values
             if col_data.dtype == "O":  # Object dtype - convert to strings
-                col_data = np.array([str(x) for x in col_data])
+                col_data = np.array([str(x) for x in col_data], dtype=h5py.string_dtype())
             try:
                 df_group.create_dataset(col, data=col_data)
             except (TypeError, ValueError):
@@ -502,26 +501,59 @@ class PersistenceLayer:
             if not backup_path.exists():
                 raise PersistenceError(f"Backup directory not found: {backup_path}")
 
-            # Restore experiment-specific data file if it exists
-            exp_backup_file = backup_path / f"{experiment_id}.h5"
-            if exp_backup_file.exists():
-                target_file = self.data_path / f"{experiment_id}.h5"
-                shutil.copy2(exp_backup_file, target_file)
+            self._validate_experiment_id(experiment_id)
 
-            # Restore main experiments file if it exists
+            # Only this experiment is restored. The store and the database hold
+            # other experiments, which may be newer than the backup.
+            for suffix in (".h5", ".pkl", ".checksum"):
+                saved_file = backup_path / f"{experiment_id}{suffix}"
+                if saved_file.exists():
+                    shutil.copy2(saved_file, self.data_path / saved_file.name)
+
+            metadata_backup = backup_path / f"{experiment_id}.json"
+            if metadata_backup.exists():
+                shutil.copy2(metadata_backup, self.metadata_path / metadata_backup.name)
+
             main_backup = backup_path / "experiments.h5"
-            if main_backup.exists() and self.hdf5_path.exists():
-                # For safety, don't overwrite the whole file - individual experiment groups should be handled separately
-                pass
+            if main_backup.exists() and self.backend in ("hdf5", "hybrid"):
+                with h5py.File(main_backup, "r") as saved, h5py.File(self.hdf5_path, "a") as f:
+                    if experiment_id in saved:
+                        if experiment_id in f:
+                            del f[experiment_id]
+                        saved.copy(experiment_id, f)
 
-            # Restore database if needed
             db_backup = backup_path / "experiments.db"
             if db_backup.exists():
-                shutil.copy2(db_backup, self.db_path)
+                self._restore_records(db_backup, experiment_id)
 
             return str(experiment_id)
-        except (IOError, OSError, ValueError, FileNotFoundError) as e:
+        except (OSError, ValueError, KeyError, sqlite3.Error) as e:
             raise PersistenceError(f"Failed to restore backup: {str(e)}")
+
+    def _restore_records(self, db_backup: Path, experiment_id: str) -> None:
+        """Put one experiment's metadata and versions back from a saved database."""
+        saved = sqlite3.connect(db_backup)
+        try:
+            rows = {
+                table: saved.execute(
+                    f"SELECT * FROM {table} WHERE experiment_id = ?",  # nosec B608
+                    (experiment_id,),
+                ).fetchall()
+                for table in ("experiments", "versions")
+            }
+        finally:
+            saved.close()
+
+        with sqlite3.connect(self.db_path) as conn:
+            for table, saved_rows in rows.items():
+                if not saved_rows:
+                    continue
+                conn.execute(
+                    f"DELETE FROM {table} WHERE experiment_id = ?",  # nosec B608
+                    (experiment_id,),
+                )
+                marks = ", ".join("?" * len(saved_rows[0]))
+                conn.executemany(f"INSERT INTO {table} VALUES ({marks})", saved_rows)  # nosec B608
 
     def save_metadata(
         self, experiment_id: str, metadata: Union[Dict[str, Any], ExperimentMetadata]
@@ -629,25 +661,9 @@ class PersistenceLayer:
             raise PersistenceError(f"Failed to update metadata: {str(e)}")
 
     def delete_experiment(self, experiment_id: str) -> None:
-        """Delete an experiment and all its data."""
+        """Delete an experiment and all its data. Backups are kept."""
         self._validate_experiment_id(experiment_id)
-        try:
-            # Delete data file
-            data_file = self.data_path / f"{experiment_id}.h5"
-            if data_file.exists():
-                data_file.unlink()
-
-            # Delete metadata file
-            metadata_file = self.metadata_path / f"{experiment_id}.json"
-            if metadata_file.exists():
-                metadata_file.unlink()
-
-            # Delete from SQLite
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute("DELETE FROM experiments WHERE experiment_id = ?", (experiment_id,))
-                conn.commit()
-        except (IOError, OSError, sqlite3.Error) as e:
-            raise PersistenceError(f"Failed to delete experiment: {str(e)}")
+        self.delete_experiment_with_backups(experiment_id, include_backups=False)
 
     def delete_version(self, version_id: str) -> None:
         """Delete a specific version by its version_id."""
@@ -679,7 +695,9 @@ class PersistenceLayer:
                     data_dict = {}
                     for col in columns:
                         if col in df_group:
-                            data_dict[col] = df_group[col][:]
+                            column = df_group[col]
+                            is_text = h5py.check_string_dtype(column.dtype) is not None
+                            data_dict[col] = column.asstr()[:] if is_text else column[:]
                         elif col in df_group.attrs:
                             # Column stored as JSON
                             data_dict[col] = json.loads(df_group.attrs[col])
@@ -1075,6 +1093,10 @@ class PersistenceLayer:
             elif isinstance(value, pd.DataFrame):
                 # Store DataFrame as dataset with metadata
                 df_group = group.create_group(key)
+                if value.values.dtype == object:
+                    # Mixed columns have no HDF5 type of their own
+                    df_group.create_dataset("frame_json", data=value.to_json(orient="split"))
+                    continue
                 df_group.create_dataset("values", data=value.values)
                 df_group.create_dataset("columns", data=[str(c) for c in value.columns])
                 df_group.create_dataset("index", data=[str(i) for i in value.index])
@@ -1124,11 +1146,15 @@ class PersistenceLayer:
                 result[key] = item[()]
             elif isinstance(item, h5py.Group):
                 # Check if it's a DataFrame
-                if "values" in item and "columns" in item and "index" in item:
+                if "frame_json" in item:
+                    result[key] = pd.read_json(
+                        io.StringIO(item["frame_json"].asstr()[()]), orient="split"
+                    )
+                elif "values" in item and "columns" in item and "index" in item:
                     result[key] = pd.DataFrame(
                         data=item["values"][()],
-                        columns=item["columns"][()],
-                        index=item["index"][()],
+                        columns=item["columns"].asstr()[()],
+                        index=item["index"].asstr()[()],
                     )
                 else:
                     result[key] = self._load_dict_hdf5(item)
@@ -1148,13 +1174,35 @@ class PersistenceLayer:
             raise PersistenceError(f"Path traversal detected: {data_file}")
 
         data_to_store = {
-            "data": dataset.data,
-            "raw_data": dataset.raw_data,
-            "processed_data": dataset.processed_data,
-            "analysis_results": dataset.analysis_results,
+            "data": self._plain_frames(dataset.data),
+            "raw_data": self._plain_frames(dataset.raw_data),
+            "processed_data": self._plain_frames(dataset.processed_data),
+            "analysis_results": self._plain_frames(dataset.analysis_results),
         }
 
         safe_pickle_dump(data_to_store, data_file)
+
+    def _plain_frames(self, value: Any) -> Any:
+        """Give DataFrames plain NumPy columns, which safe_pickle_load can read back.
+
+        Newer pandas keeps text in Arrow arrays, and rebuilding those from a
+        pickle needs functions that the safe loader does not allow.
+        """
+        if isinstance(value, dict):
+            return {key: self._plain_frames(item) for key, item in value.items()}
+        if not isinstance(value, pd.DataFrame):
+            return value
+        frame = value.astype(
+            {
+                col: object
+                for col, dtype in value.dtypes.items()
+                if pd.api.types.is_extension_array_dtype(dtype)
+            }
+        )
+        frame.columns = pd.Index(list(value.columns), dtype=object)
+        if pd.api.types.is_extension_array_dtype(value.index.dtype):
+            frame.index = value.index.astype(object)
+        return frame
 
     def _store_data_postgresql(self, dataset: ExperimentalDataset) -> None:
         """Store dataset in PostgreSQL format for large-scale data handling."""
@@ -1404,43 +1452,34 @@ class PersistenceLayer:
     ) -> BackupInfo:
         """Create backup of experimental dataset."""
         try:
-            # Create backup directory
-            backup_dir = (
-                self.backup_path / f"{experiment_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-            )
-            backup_dir.mkdir(exist_ok=True)
+            self._validate_experiment_id(experiment_id)
 
-            # Copy data files
+            # The ID keeps two backups made within the same second apart
+            backup_info = BackupInfo(backup_type=backup_type, retention_days=retention_days)
+            stamp = backup_info.created_at.strftime("%Y%m%d_%H%M%S")
+            backup_dir = self.backup_path / f"{experiment_id}_{stamp}_{backup_info.backup_id[:8]}"
+            backup_dir.mkdir()
+
+            sources = [
+                self.data_path / f"{experiment_id}.h5",
+                self.data_path / f"{experiment_id}.pkl",
+                self.data_path / f"{experiment_id}.checksum",
+                self.metadata_path / f"{experiment_id}.json",
+                self.db_path,
+            ]
             if self.backend in ["hdf5", "hybrid"]:
-                # Copy main experiments file
-                if self.hdf5_path.exists():
-                    shutil.copy2(self.hdf5_path, backup_dir / "experiments.h5")
-
-            # Copy experiment-specific data file if it exists
-            exp_data_file = self.data_path / f"{experiment_id}.h5"
-            if exp_data_file.exists():
-                shutil.copy2(exp_data_file, backup_dir / f"{experiment_id}.h5")
-
-            if self.backend in ["sqlite", "hybrid"]:
-                shutil.copy2(self.db_path, backup_dir / "experiments.db")
-
-                # Copy pickle files if they exist
-                data_file = self.data_path / f"{experiment_id}.pkl"
-                if data_file.exists():
-                    shutil.copy2(data_file, backup_dir / f"{experiment_id}.pkl")
+                sources.append(self.hdf5_path)
+            for source in sources:
+                if source.exists():
+                    shutil.copy2(source, backup_dir / source.name)
 
             # Calculate backup size and checksum
             backup_size = sum(f.stat().st_size for f in backup_dir.rglob("*") if f.is_file())
             backup_checksum = self._calculate_backup_checksum(backup_dir)
 
-            # Create backup info
-            backup_info = BackupInfo(
-                backup_path=str(backup_dir),
-                backup_type=backup_type,
-                size_bytes=backup_size,
-                checksum=backup_checksum,
-                retention_days=retention_days,
-            )
+            backup_info.backup_path = str(backup_dir)
+            backup_info.size_bytes = backup_size
+            backup_info.checksum = backup_checksum
             # Attach experiment_id for compatibility with tests
             setattr(backup_info, "experiment_id", experiment_id)
 
@@ -1508,6 +1547,7 @@ class PersistenceLayer:
         self, experiment_id: str, include_backups: bool = False
     ) -> None:
         """Delete experiment and optionally its backups."""
+        self._validate_experiment_id(experiment_id)
         try:
             # Delete from SQLite
             with sqlite3.connect(self.db_path) as conn:
@@ -1539,10 +1579,14 @@ class PersistenceLayer:
                     if experiment_id in f:
                         del f[experiment_id]
 
-            # Delete pickle file
-            data_file = self.data_path / f"{experiment_id}.pkl"
-            if data_file.exists():
-                data_file.unlink()
+            # Delete the experiment's own files
+            for path in (
+                self.data_path / f"{experiment_id}.pkl",
+                self.data_path / f"{experiment_id}.checksum",
+                self.data_path / f"{experiment_id}.h5",
+                self.metadata_path / f"{experiment_id}.json",
+            ):
+                path.unlink(missing_ok=True)
 
         except (IOError, OSError, sqlite3.Error) as e:
             raise PersistenceError(f"Failed to delete experiment {experiment_id}: {str(e)}")

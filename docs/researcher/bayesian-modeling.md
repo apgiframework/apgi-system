@@ -64,7 +64,7 @@ surprise_trace = accumulator.integrate(
 
 #### IgnitionProbabilityCalculator
 
-Calculates ignition probability: Bₜ = σ(α(Sₜ – θₜ))
+Calculates ignition probability: Bₜ = σ(γ_sig(Sₜ – θ_eff)). This is a propensity: P(ignition within dt) = 1 – exp(–r_max·Bₜ·dt)
 
 ```python
 from apgi_framework.analysis import IgnitionProbabilityCalculator

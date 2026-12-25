@@ -77,7 +77,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install uv
+      # Pinned: a newer uv may write the same markers differently. Bump with `make lock`.
+      - run: pip install uv==0.14.0
       # Re-resolving keeps existing pins, so this fails only when requirements.txt changed
       # without `make lock` (or the lock was edited by hand).
       - name: Re-compile and compare

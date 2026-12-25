@@ -10,12 +10,19 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+
 from apgi_framework.deployment.deployment_validator import (
     DeploymentValidationReport,
     DeploymentValidator,
     ValidationPhase,
     ValidationResult,
 )
+
+
+def returning(**attributes):
+    """A callable whose result has these attributes."""
+    return Mock(return_value=Mock(**attributes))
 
 
 class TestDeploymentValidator:
@@ -55,12 +62,12 @@ class TestDeploymentValidator:
             self.validator,
             "system_validator",
             Mock(
-                validate_system=Mock(
+                validate_system=returning(
                     can_run=True,
                     passed_count=5,
                     warning_count=1,
                     failed_count=0,
-                    overall_status="pass",
+                    overall_status=Mock(value="pass"),
                 )
             ),
         ):
@@ -68,7 +75,7 @@ class TestDeploymentValidator:
                 self.validator,
                 "installation_manager",
                 Mock(
-                    install_all_dependencies=Mock(
+                    install_all_dependencies=returning(
                         success=True,
                         installed_count=10,
                         failed_count=0,
@@ -100,12 +107,12 @@ class TestDeploymentValidator:
             self.validator,
             "system_validator",
             Mock(
-                validate_system=Mock(
+                validate_system=returning(
                     can_run=True,
                     passed_count=3,
                     warning_count=2,
                     failed_count=0,
-                    overall_status="pass",
+                    overall_status=Mock(value="pass"),
                 )
             ),
         ):
@@ -113,7 +120,7 @@ class TestDeploymentValidator:
                 self.validator,
                 "installation_manager",
                 Mock(
-                    install_all_dependencies=Mock(
+                    install_all_dependencies=returning(
                         success=False,  # Some dependencies failed
                         installed_count=8,
                         failed_count=2,
@@ -127,7 +134,7 @@ class TestDeploymentValidator:
 
                 # Verify results
                 assert report.overall_passed is False  # Overall should fail
-                assert report.passed_phases == 3  # Only 3 phases passed
+                assert report.passed_phases == 4  # Every phase except dependencies
                 assert (
                     len([r for r in report.results if r.phase == ValidationPhase.DEPENDENCIES]) == 1
                 )
@@ -138,12 +145,12 @@ class TestDeploymentValidator:
             self.validator,
             "system_validator",
             Mock(
-                validate_system=Mock(
+                validate_system=returning(
                     can_run=True,
                     passed_count=4,
                     warning_count=0,
                     failed_count=0,
-                    overall_status="pass",
+                    overall_status=Mock(value="pass"),
                 )
             ),
         ):
@@ -151,7 +158,7 @@ class TestDeploymentValidator:
                 self.validator,
                 "installation_manager",
                 Mock(
-                    install_all_dependencies=Mock(
+                    install_all_dependencies=returning(
                         success=True,
                         installed_count=10,
                         failed_count=0,
@@ -187,12 +194,12 @@ class TestDeploymentValidator:
             self.validator,
             "system_validator",
             Mock(
-                validate_system=Mock(
+                validate_system=returning(
                     can_run=False,
                     passed_count=2,
                     warning_count=0,
                     failed_count=3,
-                    overall_status="fail",
+                    overall_status=Mock(value="fail"),
                 )
             ),
         ):
@@ -212,12 +219,12 @@ class TestDeploymentValidator:
             self.validator,
             "installation_manager",
             Mock(
-                install_all_dependencies=Mock(
+                install_all_dependencies=returning(
                     success=False,
                     installed_count=5,
                     failed_count=3,
                     skipped_count=0,
-                    dependencies={"numpy": {"error": "Version conflict"}},
+                    dependencies={"numpy": Mock(error_message="Version conflict")},
                 )
             ),
         ):
@@ -256,57 +263,30 @@ class TestDeploymentValidator:
             assert "available_configs" in hw_results[0].details
             assert "configured_devices" in hw_results[0].details
 
-    def test_validate_deployment_functional_tests(self):
-        """Test functional test phase."""
-        with patch("builtins.__import__") as mock_import:
-            # Configure import mock - all succeed
-            mock_import.return_value = None
+    @pytest.mark.parametrize(
+        "missing,passed",
+        [((), True), (("pylsl", "stan"), True), (("numpy", "pandas"), False)],
+    )
+    def test_functional_tests_import_each_module(self, missing, passed):
+        """A missing required module fails the phase; a missing optional one is reported."""
+        self.validator.current_report = DeploymentValidationReport("t", datetime.now())
+        with patch.object(self.validator, "_importable", side_effect=lambda m: m not in missing):
+            self.validator._run_functional_tests()
+        (result,) = self.validator.current_report.results
+        assert result.passed is passed
+        details = result.details
+        assert set(details["missing_required"] + details["missing_optional"]) == set(missing)
 
-            report = self.validator.validate_deployment()
+    def test_importable_really_imports(self):
+        assert self.validator._importable("numpy")
+        assert not self.validator._importable("no_such_module_apgi")
 
-            # Verify functional tests
-            func_results = [
-                r for r in report.results if r.phase == ValidationPhase.FUNCTIONAL_TESTS
-            ]
-            assert len(func_results) == 1
-            assert func_results[0].passed is True
-            assert func_results[0].details["passed"] == 5  # All imports succeeded
-
-    def test_validate_deployment_functional_tests_import_failure(self):
-        """Test functional test phase with import failures."""
-        with patch("builtins.__import__") as mock_import:
-            # Configure import mock - some fail
-            def import_side_effect(module_name, *args, **kwargs):
-                if module_name in ["numpy", "pandas"]:
-                    raise ImportError(f"Cannot import {module_name}")
-                return None
-
-            mock_import.side_effect = import_side_effect
-
-            report = self.validator.validate_deployment()
-
-            # Verify partial failure
-            func_results = [
-                r for r in report.results if r.phase == ValidationPhase.FUNCTIONAL_TESTS
-            ]
-            assert len(func_results) == 1
-            assert func_results[0].passed is False
-            assert func_results[0].details["failed"] == 2  # numpy and pandas failed
-
-    def test_validate_deployment_integration_tests(self):
-        """Test integration test phase."""
-        with patch("builtins.__import__") as mock_import:
-            # Configure import mock for integration tests
-            mock_import.return_value = None
-
-            report = self.validator.validate_deployment()
-
-            # Verify integration tests
-            integ_results = [
-                r for r in report.results if r.phase == ValidationPhase.INTEGRATION_TESTS
-            ]
-            assert len(integ_results) == 1
-            assert integ_results[0].passed is True
+    def test_integration_tests(self):
+        self.validator.current_report = DeploymentValidationReport("t", datetime.now())
+        self.validator._run_integration_tests()
+        (result,) = self.validator.current_report.results
+        assert result.passed, result.message
+        assert result.details == {"passed": 3, "failed": 0}
 
     def test_save_report(self):
         """Test saving deployment validation report."""

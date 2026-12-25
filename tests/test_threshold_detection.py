@@ -196,22 +196,24 @@ class TestThresholdDetectionParadigmExtended:
         """Test different threshold extraction methods."""
         func = PsychometricFunction("cumulative_gaussian")
 
-        # Test extraction at different performance levels
-        intensities = np.linspace(0, 10, 50)
-        responses = func.cumulative_gaussian(intensities, 5.0, 1.0, 0.5, 0.05)
-        binary_responses = np.random.random(len(responses)) < responses
+        # A seeded observer with a 10% guess rate, so each level below lies on the curve
+        rng = np.random.default_rng(0)
+        intensities = np.linspace(0, 10, 400)
+        true = {"alpha": 5.0, "beta": 1.0, "gamma": 0.1, "lambda": 0.05}
+        p_detect = func.cumulative_gaussian(intensities, *true.values())
+        params = func.fit_function(intensities, rng.random(400) < p_detect)["parameters"]
 
-        fit_result = func.fit_function(intensities, binary_responses)
-        params = fit_result["parameters"]
-
-        # Test extraction at different performance levels
-        for target_perf in [0.5, 0.7, 0.8, 0.9]:
+        found = []
+        for target_perf in [0.3, 0.5, 0.7, 0.8]:
             threshold = func._extract_threshold_at_performance(
                 "cumulative_gaussian", params, target_perf
             )
-
-            assert isinstance(threshold, float)
-            assert 0 <= threshold <= 10
+            expected = func._extract_threshold_at_performance(
+                "cumulative_gaussian", true, target_perf
+            )
+            assert threshold == pytest.approx(expected, abs=0.6)
+            found.append(threshold)
+        assert found == sorted(found)
 
     @pytest.mark.skipif(
         not THRESHOLD_DETECTION_AVAILABLE,

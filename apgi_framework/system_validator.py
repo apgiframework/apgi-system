@@ -7,18 +7,34 @@ efficiently under various conditions.
 
 import json
 import logging
+import math
 import os
+import tempfile
 import time
+import tracemalloc
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from .config import ConfigManager
+from .data.data_models import ExperimentalDataset, ExperimentMetadata
+from .data.storage_manager import StorageManager
+from .engines.somatic_marker_engine import ContextType
 from .exceptions import APGIFrameworkError, MathematicalError, ValidationError
+from .falsification.consciousness_assessment import (
+    ConsciousnessAssessmentSimulator,
+    ConsciousnessValidator,
+)
+from .falsification.primary_falsification import association_test
+from .ignition.threshold import IgnitionThreshold
 from .main_controller import MainApplicationController
+from .ssot.core import CORE_DEFAULTS
+from .ssot.experiments import simulate_session
 
 
 class ValidationLevel(Enum):
@@ -435,214 +451,156 @@ class SystemValidator:
         # Add stress test results to performance suite
         if self.current_report is None:
             raise RuntimeError("Current report is not initialized")
-        if ValidationCategory.PERFORMANCE in self.current_report.suites:
-            suite = self.current_report.suites[ValidationCategory.PERFORMANCE]
-            suite.tests.append(self._test_large_dataset_handling())
-            suite.tests.append(self._test_extended_execution())
-            suite.tests.append(self._test_resource_limits())
+        suite = self.current_report.suites.setdefault(
+            ValidationCategory.PERFORMANCE, ValidationSuite(ValidationCategory.PERFORMANCE)
+        )
+        suite.tests.append(self._test_large_dataset_handling())
+        suite.tests.append(self._test_extended_execution())
+        suite.tests.append(self._test_resource_limits())
+
+    def _run_check(
+        self, name: str, category: ValidationCategory, check: Callable[[], Tuple[bool, Any]]
+    ) -> ValidationTestResult:
+        """Run ``check``, which returns (passed, observed value), and time it."""
+        start_time = time.time()
+        try:
+            passed, actual = check()
+        except Exception as e:
+            return ValidationTestResult(
+                test_name=name,
+                category=category,
+                passed=False,
+                execution_time=time.time() - start_time,
+                error_message=str(e) or type(e).__name__,
+            )
+        return ValidationTestResult(
+            test_name=name,
+            category=category,
+            passed=bool(passed),
+            execution_time=time.time() - start_time,
+            actual_result=actual,
+        )
+
+    def _engine(self, name: str) -> Any:
+        return self._ensure_controller().get_mathematical_engine()[name]
+
+    def _falsification_test(self, name: str) -> Any:
+        return self._ensure_controller().get_falsification_tests()[name]
+
+    def _combined_signature(self, conscious: bool) -> Any:
+        sims = self._ensure_controller().get_neural_simulators()
+        kind = "generate_conscious_signature" if conscious else "generate_unconscious_signature"
+        parts = [getattr(sims[n], kind)() for n in ("p3b", "gamma", "bold", "pci")]
+        return sims["validator"].combine_signatures(*parts)
+
+    def _separates_conscious(self, name: str) -> Tuple[bool, Any]:
+        """Whether the validator's threshold separates the simulator's two signature types."""
+        sims = self._ensure_controller().get_neural_simulators()
+        validate = getattr(sims["validator"], f"validate_{name}_signature")
+        above = validate(sims[name].generate_conscious_signature())[1]["conscious_threshold"]
+        below = validate(sims[name].generate_unconscious_signature())[1]["conscious_threshold"]
+        return above and not below, {"conscious": above, "unconscious": below}
+
+    @staticmethod
+    def _complete_result(result: Dict[str, Any]) -> bool:
+        return result["status"] == "completed" and "simulated" in result["data_source"]
+
+    @staticmethod
+    def _raises(call: Callable[[], Any]) -> Tuple[bool, Any]:
+        try:
+            value = call()
+        except (ValueError, MathematicalError) as e:
+            return True, str(e)
+        return False, value
+
+    @staticmethod
+    def _sample_dataset(size: int = 100) -> ExperimentalDataset:
+        return ExperimentalDataset(
+            metadata=ExperimentMetadata(
+                experiment_name="self-check", researcher="self-check", n_participants=1, n_trials=1
+            ),
+            data={"values": np.arange(size, dtype=float)},
+        )
 
     # Individual test methods
 
     def _test_apgi_equation_accuracy(self) -> ValidationTestResult:
         """Test APGI equation calculation accuracy."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            equation = controller.get_mathematical_engine()["equation"]
-
-            # Test with known values
-            surprise = equation.calculate_surprise(
+        def check() -> Tuple[bool, Any]:
+            surprise = self._engine("equation").calculate_surprise(
                 extero_error=1.0,
                 intero_error=0.8,
                 extero_precision=2.0,
-                intero_precision=1.5,
-                somatic_gain=1.2,
+                intero_precision=1.8,
+                somatic_gain=1.0,
             )
+            # Centered drive: 2.0 * (1 - m0) + 1.8 * (0.8 - m0), with m0 = sqrt(2 / pi)
+            m0 = math.sqrt(2.0 / math.pi)
+            expected = 2.0 * (1.0 - m0) + 1.8 * (0.8 - m0)
+            return abs(surprise - expected) < self.numerical_tolerance, {
+                "expected": expected,
+                "actual": surprise,
+            }
 
-            # Expected: Sₜ = 2.0*1.0 + (1.5*1.2)*0.8 = 2.0 + 1.44 = 3.44
-            expected_surprise = 3.44
-
-            probability = equation.calculate_ignition_probability(
-                surprise=surprise, threshold=3.5, steepness=2.0
-            )
-
-            # Test results
-            surprise_correct = abs(surprise - expected_surprise) < self.numerical_tolerance
-            probability_valid = 0 <= probability <= 1
-
-            passed = surprise_correct and probability_valid
-
-            return ValidationTestResult(
-                test_name="apgi_equation_accuracy",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                expected_result=expected_surprise,
-                actual_result=surprise,
-                performance_metrics={"calculation_time": time.time() - start_time},
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="apgi_equation_accuracy",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check(
+            "apgi_equation_accuracy", ValidationCategory.MATHEMATICAL_ACCURACY, check
+        )
 
     def _test_precision_calculations(self) -> ValidationTestResult:
         """Test precision calculation accuracy."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            precision_calc = controller.get_mathematical_engine()["precision_calculator"]
+        def check() -> Tuple[bool, Any]:
+            calc = self._engine("precision_calculator")
+            extero = calc.calculate_exteroceptive_precision(variance=0.5)
+            intero = calc.calculate_interoceptive_precision(variance=0.5)
+            noisier = calc.calculate_exteroceptive_precision(variance=1.0)
+            return extero > noisier > 0 and intero > 0, {"extero": extero, "intero": intero}
 
-            # Test precision calculations with known values
-            extero_precision = precision_calc.calculate_exteroceptive_precision(
-                sensory_reliability=0.8, environmental_noise=0.2
-            )
-
-            intero_precision = precision_calc.calculate_interoceptive_precision(
-                physiological_state=0.7, attention_level=0.9
-            )
-
-            # Validate results are positive and reasonable
-            passed = (
-                extero_precision > 0
-                and intero_precision > 0
-                and extero_precision < 10
-                and intero_precision < 10
-            )
-
-            return ValidationTestResult(
-                test_name="precision_calculations",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                actual_result={"extero": extero_precision, "intero": intero_precision},
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="precision_calculations",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check(
+            "precision_calculations", ValidationCategory.MATHEMATICAL_ACCURACY, check
+        )
 
     def _test_prediction_error_processing(self) -> ValidationTestResult:
         """Test prediction error processing."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            error_processor = controller.get_mathematical_engine()["prediction_error_processor"]
+        def check() -> Tuple[bool, Any]:
+            processor = self._engine("prediction_error_processor")
+            z = processor.process_exteroceptive_error(3.0, reference_mean=1.0, reference_std=2.0)
+            return abs(z - 1.0) < self.numerical_tolerance, z
 
-            # Test z-score standardization
-            raw_errors = [1.0, 2.0, 3.0, 4.0, 5.0]
-            standardized = error_processor.standardize_errors(raw_errors)
-
-            # Check that standardized errors have mean ~0 and std ~1
-            mean_error = abs(np.mean(standardized))
-            std_error = abs(np.std(standardized) - 1.0)
-
-            passed = mean_error < self.numerical_tolerance and std_error < self.numerical_tolerance
-
-            return ValidationTestResult(
-                test_name="prediction_error_processing",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                actual_result={
-                    "mean": np.mean(standardized),
-                    "std": np.std(standardized),
-                },
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="prediction_error_processing",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check(
+            "prediction_error_processing", ValidationCategory.MATHEMATICAL_ACCURACY, check
+        )
 
     def _test_somatic_marker_calculations(self) -> ValidationTestResult:
         """Test somatic marker calculations."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            somatic_engine = controller.get_mathematical_engine()["somatic_marker_engine"]
-
-            # Test gain calculation
-            gain = somatic_engine.calculate_gain(
-                context_type="high_stakes", arousal_level=0.8, valence=0.6
+        def check() -> Tuple[bool, Any]:
+            gain = self._engine("somatic_marker_engine").calculate_somatic_gain(
+                context=ContextType.HIGH_STAKES, arousal=0.8, valence=0.6, stakes=0.8
             )
+            return 0 < gain < 5.0, gain
 
-            # Validate gain is positive and reasonable
-            passed = gain > 0 and gain < 5.0
-
-            return ValidationTestResult(
-                test_name="somatic_marker_calculations",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                actual_result=gain,
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="somatic_marker_calculations",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check(
+            "somatic_marker_calculations", ValidationCategory.MATHEMATICAL_ACCURACY, check
+        )
 
     def _test_threshold_management(self) -> ValidationTestResult:
         """Test threshold management."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            threshold_manager = controller.get_mathematical_engine()["threshold_manager"]
+        def check() -> Tuple[bool, Any]:
+            manager = self._engine("threshold_manager")
+            configured = self._ensure_controller().config_manager.get_apgi_parameters().threshold
+            current = manager.get_current_threshold()
+            return current >= 0 and abs(manager.baseline_threshold - configured) < 1e-9, {
+                "configured": configured,
+                "current": current,
+            }
 
-            # Test threshold adjustment
-            initial_threshold = 3.5
-            adjusted_threshold = threshold_manager.adjust_threshold(
-                current_threshold=initial_threshold,
-                adaptation_type="context_dependent",
-                context_factor=1.2,
-            )
-
-            # Validate threshold adjustment
-            passed = adjusted_threshold != initial_threshold and adjusted_threshold > 0
-
-            return ValidationTestResult(
-                test_name="threshold_management",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                actual_result={
-                    "initial": initial_threshold,
-                    "adjusted": adjusted_threshold,
-                },
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="threshold_management",
-                category=ValidationCategory.MATHEMATICAL_ACCURACY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check(
+            "threshold_management", ValidationCategory.MATHEMATICAL_ACCURACY, check
+        )
 
     def _test_sigmoid_function(self) -> ValidationTestResult:
         """Test sigmoid function implementation."""
@@ -712,7 +670,7 @@ class SystemValidator:
                     surprise = equation.calculate_surprise(
                         extero_error, intero_error, extero_prec, intero_prec, gain
                     )
-                    prob = equation.calculate_ignition_probability(surprise, 3.5, 2.0)
+                    prob = equation.calculate_ignition_probability(surprise, 0.35, 5.0)
 
                     # Check for NaN or infinite values
                     if np.isnan(surprise) or np.isinf(surprise) or np.isnan(prob) or np.isinf(prob):
@@ -741,313 +699,152 @@ class SystemValidator:
 
     def _test_p3b_simulation(self) -> ValidationTestResult:
         """Test P3b ERP simulation."""
-        start_time = time.time()
 
-        try:
-            controller = self._ensure_controller()
-            simulators = controller.get_neural_simulators()
-            p3b_sim = simulators["p3b"]
+        def check() -> Tuple[bool, Any]:
+            return self._separates_conscious("p3b")
 
-            # Generate conscious and unconscious signatures
-            conscious_signature = p3b_sim.generate(awareness_level=0.8, n_trials=100)
-            unconscious_signature = p3b_sim.generate(awareness_level=0.2, n_trials=100)
-
-            # Validate signatures
-            conscious_valid = (
-                conscious_signature.amplitude > 5.0 and 250 <= conscious_signature.latency <= 500
-            )
-            unconscious_valid = unconscious_signature.amplitude < 2.0
-
-            passed = conscious_valid and unconscious_valid
-
-            return ValidationTestResult(
-                test_name="p3b_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-                actual_result={
-                    "conscious": {
-                        "amp": conscious_signature.amplitude,
-                        "lat": conscious_signature.latency,
-                    },
-                    "unconscious": {
-                        "amp": unconscious_signature.amplitude,
-                        "lat": unconscious_signature.latency,
-                    },
-                },
-            )
-
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="p3b_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
-
-    # Placeholder methods for other tests (simplified for brevity)
+        return self._run_check("p3b_simulation", ValidationCategory.NEURAL_SIMULATION, check)
 
     def _test_gamma_simulation(self) -> ValidationTestResult:
         """Test gamma-band synchrony simulation."""
-        start_time = time.time()
-        try:
-            # Simplified test
-            passed = True
-            return ValidationTestResult(
-                test_name="gamma_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="gamma_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            return self._separates_conscious("gamma")
+
+        return self._run_check("gamma_simulation", ValidationCategory.NEURAL_SIMULATION, check)
 
     def _test_bold_simulation(self) -> ValidationTestResult:
         """Test BOLD activation simulation."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="bold_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="bold_simulation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            return self._separates_conscious("bold")
+
+        return self._run_check("bold_simulation", ValidationCategory.NEURAL_SIMULATION, check)
 
     def _test_pci_calculation(self) -> ValidationTestResult:
         """Test PCI calculation."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="pci_calculation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="pci_calculation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            return self._separates_conscious("pci")
+
+        return self._run_check("pci_calculation", ValidationCategory.NEURAL_SIMULATION, check)
 
     def _test_signature_validation(self) -> ValidationTestResult:
         """Test signature validation logic."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="signature_validation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="signature_validation",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            sims = self._ensure_controller().get_neural_simulators()
+            names = ("p3b", "gamma", "bold", "pci")
+            valid = {
+                n: sims[n].validate_signature(sims[n].generate_conscious_signature()) for n in names
+            }
+            return all(valid.values()), valid
+
+        return self._run_check("signature_validation", ValidationCategory.NEURAL_SIMULATION, check)
 
     def _test_signature_thresholds(self) -> ValidationTestResult:
         """Test signature threshold detection."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="signature_thresholds",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="signature_thresholds",
-                category=ValidationCategory.NEURAL_SIMULATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            conscious = self._combined_signature(conscious=True)
+            unconscious = self._combined_signature(conscious=False)
+            p_high, p_low = conscious.ignition_probability, unconscious.ignition_probability
+            return p_high > p_low, {"conscious": p_high, "unconscious": p_low}
+
+        return self._run_check("signature_thresholds", ValidationCategory.NEURAL_SIMULATION, check)
 
     # Falsification logic tests
 
     def _test_primary_falsification_logic(self) -> ValidationTestResult:
         """Test primary falsification test logic."""
-        start_time = time.time()
-        try:
-            controller = self._ensure_controller()
-            tests = controller.get_falsification_tests()
-            primary_test = tests["primary"]
-            has_run_method = hasattr(primary_test, "run_test")
-            passed = has_run_method
 
-            return ValidationTestResult(
-                test_name="Primary Falsification Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=passed,
-                execution_time=time.time() - start_time,
+        def check() -> Tuple[bool, Any]:
+            p_dependent, phi_dependent = association_test(90, 10, 10, 90)
+            p_independent, phi_independent = association_test(50, 50, 50, 50)
+            passed = (
+                p_dependent < 0.05
+                and abs(phi_dependent - 0.8) < 1e-9
+                and p_independent > 0.05
+                and abs(phi_independent) < 1e-9
             )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Primary Falsification Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+            return passed, {"phi_dependent": phi_dependent, "phi_independent": phi_independent}
+
+        return self._run_check(
+            "Primary Falsification Logic", ValidationCategory.FALSIFICATION_LOGIC, check
+        )
 
     def _test_consciousness_assessment(self) -> ValidationTestResult:
         """Test consciousness assessment logic."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="consciousness_assessment",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="consciousness_assessment",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            simulator = ConsciousnessAssessmentSimulator()
+            assessments = [simulator.simulate_assessment(present) for present in (True, False)]
+            return all(ConsciousnessValidator().validate_assessment(a) for a in assessments), None
+
+        return self._run_check(
+            "consciousness_assessment", ValidationCategory.FALSIFICATION_LOGIC, check
+        )
 
     def _test_threshold_insensitivity_logic(self) -> ValidationTestResult:
         """Test threshold insensitivity logic."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Threshold Insensitivity Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Threshold Insensitivity Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            result = self._falsification_test("threshold_insensitivity").run_test(n_trials=20)
+            return self._complete_result(result), result["framework_falsified"]
+
+        return self._run_check(
+            "Threshold Insensitivity Logic", ValidationCategory.FALSIFICATION_LOGIC, check
+        )
 
     def _test_soma_bias_logic(self) -> ValidationTestResult:
         """Test soma-bias logic."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Soma-Bias Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Soma-Bias Logic",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            result = self._falsification_test("soma_bias").run_test(n_trials=20)
+            return self._complete_result(result), result["framework_falsified"]
+
+        return self._run_check("Soma-Bias Logic", ValidationCategory.FALSIFICATION_LOGIC, check)
 
     def _test_result_interpretation(self) -> ValidationTestResult:
         """Test result interpretation logic."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Result Interpretation",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Result Interpretation",
-                category=ValidationCategory.FALSIFICATION_LOGIC,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            # A null result may not be reported as support for the framework.
+            text = self._falsification_test("soma_bias")._interpret_bias(0.0, 1.0, 1.0)
+            return "indeterminate" in text, text
+
+        return self._run_check(
+            "Result Interpretation", ValidationCategory.FALSIFICATION_LOGIC, check
+        )
 
     # Data integrity tests
 
     def _test_data_storage(self) -> ValidationTestResult:
         """Test data storage functionality."""
-        start_time = time.time()
-        try:
-            controller = self._ensure_controller()
-            data_manager = controller.get_data_manager()
-            storage = data_manager["storage"]
-            has_save_method = hasattr(storage, "save_dataset")
-            has_load_method = hasattr(storage, "load_dataset")
-            passed = has_save_method and has_load_method
 
-            return ValidationTestResult(
-                test_name="Data Storage",
-                category=ValidationCategory.DATA_INTEGRITY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Data Storage",
-                category=ValidationCategory.DATA_INTEGRITY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        def check() -> Tuple[bool, Any]:
+            dataset = self._sample_dataset()
+            with tempfile.TemporaryDirectory() as folder:
+                storage = StorageManager(storage_path=folder, auto_backup=False)
+                key = storage.store_dataset(dataset, validate=False)
+                loaded = storage.load_dataset(key)
+            same = np.array_equal(loaded.data["values"], dataset.data["values"])
+            return same and loaded.metadata.n_trials == dataset.metadata.n_trials, key
+
+        return self._run_check("Data Storage", ValidationCategory.DATA_INTEGRITY, check)
 
     def _test_data_validation(self) -> ValidationTestResult:
         """Test data validation functionality."""
-        start_time = time.time()
-        try:
-            controller = self._ensure_controller()
-            data_manager = controller.get_data_manager()
-            validator = data_manager["validator"]
-            has_validate_method = hasattr(validator, "validate_dataset")
-            passed = has_validate_method
 
-            return ValidationTestResult(
-                test_name="Data Validation",
-                category=ValidationCategory.DATA_INTEGRITY,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Data Validation",
-                category=ValidationCategory.DATA_INTEGRITY,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        def check() -> Tuple[bool, Any]:
+            validator = self._ensure_controller().get_data_manager()["validator"]
+            good = validator.validate_metadata(self._sample_dataset().metadata)
+            bad_dataset = self._sample_dataset()
+            bad_dataset.metadata.n_participants = 0
+            bad = validator.validate_metadata(bad_dataset.metadata)
+            return good["is_valid"] is True and bad["is_valid"] is False, bad["errors"]
+
+        return self._run_check("Data Validation", ValidationCategory.DATA_INTEGRITY, check)
 
     def _test_configuration_management(self) -> ValidationTestResult:
         """Test configuration management."""
@@ -1081,72 +878,49 @@ class SystemValidator:
 
     def _test_end_to_end_workflow(self) -> ValidationTestResult:
         """Test end-to-end workflow execution."""
-        start_time = time.time()
-        try:
-            controller = self._ensure_controller()
-            math_engine = controller.get_mathematical_engine()
-            simulators = controller.get_neural_simulators()
-            tests = controller.get_falsification_tests()
 
-            components_available = (
-                math_engine is not None and simulators is not None and tests is not None
-            )
-            passed = components_available
+        def check() -> Tuple[bool, Any]:
+            session = simulate_session(CORE_DEFAULTS, duration_s=2.0, seed=0)
+            finite = all(np.all(np.isfinite(v)) for v in session.values() if np.ndim(v) == 1)
+            return finite, None
 
-            return ValidationTestResult(
-                test_name="End-to-End Workflow",
-                category=ValidationCategory.INTEGRATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="End-to-End Workflow",
-                category=ValidationCategory.INTEGRATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+        return self._run_check("End-to-End Workflow", ValidationCategory.INTEGRATION, check)
 
     def _test_component_communication(self) -> ValidationTestResult:
         """Test communication between components."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Component Communication",
-                category=ValidationCategory.INTEGRATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
+
+        def check() -> Tuple[bool, Any]:
+            processor = self._engine("prediction_error_processor")
+            z_e = processor.process_exteroceptive_error(1.5, reference_mean=0.0, reference_std=1.0)
+            z_i = processor.process_interoceptive_error(1.2, reference_mean=0.0, reference_std=1.0)
+            calc = self._engine("precision_calculator")
+            surprise = self._engine("equation").calculate_surprise(
+                z_e,
+                z_i,
+                calc.calculate_exteroceptive_precision(1.0),
+                calc.calculate_interoceptive_precision(1.0),
+                1.0,
             )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Component Communication",
-                category=ValidationCategory.INTEGRATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
+            probability = self._engine("equation").calculate_ignition_probability(
+                surprise, self._engine("threshold_manager").get_current_threshold(), 5.0
             )
+            return 0.5 < probability < 1.0, probability
+
+        return self._run_check("Component Communication", ValidationCategory.INTEGRATION, check)
 
     def _test_configuration_propagation(self) -> ValidationTestResult:
         """Test configuration propagation across components."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Configuration Propagation",
-                category=ValidationCategory.INTEGRATION,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Configuration Propagation",
-                category=ValidationCategory.INTEGRATION,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            manager = ConfigManager()
+            manager.update_apgi_parameters(threshold=0.5)
+            controller = MainApplicationController()
+            controller.config_manager = manager
+            controller.initialize_system()
+            seen = controller.get_mathematical_engine()["threshold_manager"].baseline_threshold
+            return abs(seen - 0.5) < 1e-9, seen
+
+        return self._run_check("Configuration Propagation", ValidationCategory.INTEGRATION, check)
 
     # Error handling tests
 
@@ -1180,63 +954,35 @@ class SystemValidator:
 
     def _test_mathematical_error_handling(self) -> ValidationTestResult:
         """Test mathematical error handling."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Mathematical Error Handling",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=passed,
-                execution_time=time.time() - start_time,
+
+        def check() -> Tuple[bool, Any]:
+            return self._raises(
+                lambda: self._engine("equation").calculate_surprise(float("nan"), 0, 1, 1, 1)
             )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Mathematical Error Handling",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        return self._run_check(
+            "Mathematical Error Handling", ValidationCategory.ERROR_HANDLING, check
+        )
 
     def _test_simulation_error_handling(self) -> ValidationTestResult:
         """Test simulation error handling."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Simulation Error Handling",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Simulation Error Handling",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            return self._raises(lambda: simulate_session(CORE_DEFAULTS, duration_s=-1.0, seed=0))
+
+        return self._run_check(
+            "Simulation Error Handling", ValidationCategory.ERROR_HANDLING, check
+        )
 
     def _test_graceful_degradation(self) -> ValidationTestResult:
         """Test graceful degradation under error conditions."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Graceful Degradation",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Graceful Degradation",
-                category=ValidationCategory.ERROR_HANDLING,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            # Undefined statistics must surface as NaN, not as a plausible number.
+            p_value, phi = association_test(10, 0, 0, 0)
+            return math.isnan(p_value) and math.isnan(phi), None
+
+        return self._run_check("Graceful Degradation", ValidationCategory.ERROR_HANDLING, check)
 
     # Performance tests
 
@@ -1289,7 +1035,7 @@ class SystemValidator:
             sim_start = time.time()
 
             for _ in range(n_iterations):
-                p3b_sim.generate_signature(conscious=True)
+                p3b_sim.generate_conscious_signature()
 
             sim_time = (time.time() - sim_start) / n_iterations
 
@@ -1315,104 +1061,64 @@ class SystemValidator:
 
     def _test_memory_usage(self) -> ValidationTestResult:
         """Test memory usage."""
-        start_time = time.time()
-        try:
-            # Placeholder implementation
-            passed = True
-            return ValidationTestResult(
-                test_name="Memory Usage",
-                category=ValidationCategory.PERFORMANCE,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Memory Usage",
-                category=ValidationCategory.PERFORMANCE,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            tracemalloc.start()
+            try:
+                simulate_session(CORE_DEFAULTS, duration_s=5.0, seed=0)
+                peak_mb = tracemalloc.get_traced_memory()[1] / 1e6
+            finally:
+                tracemalloc.stop()
+            return peak_mb < self.performance_benchmarks["memory_usage_mb"], peak_mb
+
+        return self._run_check("Memory Usage", ValidationCategory.PERFORMANCE, check)
 
     def _test_concurrent_execution(self) -> ValidationTestResult:
         """Test concurrent execution capabilities."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Concurrent Execution",
-                category=ValidationCategory.PERFORMANCE,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Concurrent Execution",
-                category=ValidationCategory.PERFORMANCE,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            def run(seed: int) -> Any:
+                return simulate_session(CORE_DEFAULTS, duration_s=1.0, seed=seed)["signal"]
+
+            serial = [run(seed) for seed in range(4)]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                threaded = list(pool.map(run, range(4)))
+            return all(np.array_equal(a, b) for a, b in zip(serial, threaded)), None
+
+        return self._run_check("Concurrent Execution", ValidationCategory.PERFORMANCE, check)
 
     def _test_large_dataset_handling(self) -> ValidationTestResult:
         """Test handling of large datasets."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Large Dataset Handling",
-                category=ValidationCategory.PERFORMANCE,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Large Dataset Handling",
-                category=ValidationCategory.PERFORMANCE,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            dataset = self._sample_dataset(size=1_000_000)
+            with tempfile.TemporaryDirectory() as folder:
+                storage = StorageManager(storage_path=folder, auto_backup=False)
+                loaded = storage.load_dataset(storage.store_dataset(dataset, validate=False))
+            return np.array_equal(loaded.data["values"], dataset.data["values"]), None
+
+        return self._run_check("Large Dataset Handling", ValidationCategory.PERFORMANCE, check)
 
     def _test_extended_execution(self) -> ValidationTestResult:
         """Test extended execution scenarios."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Extended Execution",
-                category=ValidationCategory.PERFORMANCE,
-                passed=passed,
-                execution_time=time.time() - start_time,
-            )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Extended Execution",
-                category=ValidationCategory.PERFORMANCE,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+
+        def check() -> Tuple[bool, Any]:
+            session = simulate_session(CORE_DEFAULTS, duration_s=120.0, seed=0)
+            return bool(np.all(np.isfinite(session["signal"]))), None
+
+        return self._run_check("Extended Execution", ValidationCategory.PERFORMANCE, check)
 
     def _test_resource_limits(self) -> ValidationTestResult:
         """Test system behavior at resource limits."""
-        start_time = time.time()
-        try:
-            passed = True
-            return ValidationTestResult(
-                test_name="Resource Limits",
-                category=ValidationCategory.PERFORMANCE,
-                passed=passed,
-                execution_time=time.time() - start_time,
+
+        def check() -> Tuple[bool, Any]:
+            gate = IgnitionThreshold({})
+            bounded = (
+                gate.signal_history.maxlen is not None and gate.recent_ignitions.maxlen is not None
             )
-        except Exception as e:
-            return ValidationTestResult(
-                test_name="Resource Limits",
-                category=ValidationCategory.PERFORMANCE,
-                passed=False,
-                execution_time=time.time() - start_time,
-                error_message=str(e),
-            )
+            return bounded, gate.signal_history.maxlen
+
+        return self._run_check("Resource Limits", ValidationCategory.PERFORMANCE, check)
 
     def _calculate_overall_results(self) -> None:
         """Calculate overall validation results."""

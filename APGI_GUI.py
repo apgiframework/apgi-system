@@ -10,7 +10,9 @@ try:
     from apgi_framework.utils.deprecation import warn_deprecated_module
 
     warn_deprecated_module("APGI_GUI", "apgi_gui.main", since="1.1.0", removal="2.0.0")
-except ImportError:  # framework not importable: the README and docstring still state the deprecation
+except (
+    ImportError
+):  # framework not importable: the README and docstring still state the deprecation
     pass
 
 import csv
@@ -4979,9 +4981,7 @@ Average Outcome: {stats.get('avg_outcome', 0):.3f}
 
                     analyzer = SystemAnalyzer(self.apgi_simulation.config)
                     analysis_results = analyzer.analyze_system(self.apgi_simulation)
-                    statistical_summary = analyzer.generate_statistical_summary(
-                        analysis_results._data
-                    )
+                    statistical_summary = analyzer.generate_statistical_summary(analysis_results)
 
                     f.write("STATISTICAL ANALYSIS\n")
                     f.write("-" * 30 + "\n\n")
@@ -5093,9 +5093,7 @@ Average Outcome: {stats.get('avg_outcome', 0):.3f}
 
                     analyzer = SystemAnalyzer(self.apgi_simulation.config)
                     analysis_results = analyzer.analyze_system(self.apgi_simulation)
-                    statistical_summary = analyzer.generate_statistical_summary(
-                        analysis_results._data
-                    )
+                    statistical_summary = analyzer.generate_statistical_summary(analysis_results)
 
                     story.append(Paragraph("<b>Statistical Analysis</b>", styles["Heading2"]))
                     story.append(Spacer(1, 6))

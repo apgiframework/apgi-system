@@ -147,7 +147,7 @@ async def circuit_breaker_handler(request: Request, exc: Exception) -> JSONRespo
     """
     Handle circuit breaker exceptions and return appropriate status codes.
     """
-    from utils.circuit_breaker_utils import CircuitBreakerOpenException
+    from apgi_framework.utils.circuit_breaker import CircuitBreakerOpenException
 
     if isinstance(exc, CircuitBreakerOpenException):
         status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -357,7 +357,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     # Circuit Breaker exceptions
     try:
-        from utils.circuit_breaker_utils import (
+        from apgi_framework.utils.circuit_breaker import (
             CircuitBreakerOpenException,
             CircuitBreakerTimeoutException,
         )

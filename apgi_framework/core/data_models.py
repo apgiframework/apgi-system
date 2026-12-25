@@ -19,8 +19,8 @@ class APGIParameters:
     extero_error: float = 1.0
     intero_error: float = 0.8
     somatic_gain: float = 1.2
-    threshold: float = 3.5
-    steepness: float = 2.0
+    threshold: float = 0.35  # theta_0, SSOT v1.2 section 19
+    steepness: float = 5.0  # gamma_sig
 
     def to_dict(self) -> Dict[str, float]:
         """Convert to dictionary."""

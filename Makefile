@@ -7,7 +7,7 @@ help:
 	@echo "  make policy            - Run the repo-policy checks (identifiers, README status, language, models, cycles)"
 	@echo "  make run               - Run the API server"
 	@echo "  make test              - Run all tests"
-	@echo "  make protocols-check   - Validate the 1.1.0 protocol specification"
+	@echo "  make protocols-check   - Validate the 1.2.0 protocol specification"
 	@echo "  make test-unit         - Run unit tests only"
 	@echo "  make test-property     - Run property-based tests only"
 	@echo "  make test-integration  - Run integration tests only"
@@ -22,6 +22,7 @@ install:
 	pip install -r requirements.txt -c requirements.lock
 
 lock:
+	@uv --version | grep -q "0.14.0" || echo "note: CI compares the lock with uv 0.14.0"
 	uv pip compile requirements.txt --universal --python-version 3.11 -o requirements.lock
 
 policy:

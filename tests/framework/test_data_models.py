@@ -21,7 +21,7 @@ class TestDataModels:
         params = APGIParameters()
         assert params.extero_precision == 2.0
         assert params.intero_precision == 1.5
-        assert params.threshold == 3.5
+        assert params.threshold == 0.35
 
         # Test to_dict conversion
         params_dict = params.to_dict()

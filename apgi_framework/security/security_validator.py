@@ -17,6 +17,25 @@ from typing import Any, Dict, List, Optional, Union
 
 logger = logging.getLogger(__name__)
 
+# A name that holds a credential, on its own or inside a longer name such as
+# db_password, X-API-Key or aws_secret_access_key.
+_SENSITIVE_NAME = (
+    r"(?:[\w-]*(?:password|passwd|pwd|token|secret|credential|authorization)[\w-]*"
+    r"|(?:[\w-]*[_-])?(?:pass|key|auth|bearer|session)(?:_\w+)?"
+    r"|\w*apikey)"
+)
+
+# name=value, name: value, 'name': 'value'. The value is a quoted string or runs
+# to the next separator; everything up to it is group 1.
+_SENSITIVE_ASSIGNMENT = re.compile(
+    rf"""((?<![\w-])['"]?{_SENSITIVE_NAME}['"]?\s*[:=]\s*)"""
+    r"""(?:b?"(?:[^"\\]|\\.)*"|b?'(?:[^'\\]|\\.)*'|\[REDACTED\]|[^\s,;&(){}\[\]][^\s,;&}\])]*)""",
+    re.IGNORECASE,
+)
+
+# "Authorization: Bearer abc" and a bare "Bearer abc"
+_AUTH_SCHEME = re.compile(r"\b((?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+
 
 class SecurityValidator:
     """Centralized security validation for the APGI Framework.
@@ -119,6 +138,9 @@ class SecurityValidator:
         Raises:
             SecurityError: If dangerous patterns are detected
         """
+        if not isinstance(input_string, str):
+            raise TypeError(f"Expected a string, got {type(input_string).__name__}")
+
         input_lower = input_string.lower()
 
         # Check for dangerous patterns
@@ -257,7 +279,7 @@ class SecurityValidator:
         # Check against allowed base directories
         if allowed_base_dirs:
             allowed_base_dirs = [Path(d).resolve() for d in allowed_base_dirs]
-            if not any(str(abs_path).startswith(str(base_dir)) for base_dir in allowed_base_dirs):
+            if not any(abs_path.is_relative_to(base_dir) for base_dir in allowed_base_dirs):
                 error_msg = f"File path outside allowed directories: {file_path}"
                 if self.strict_mode:
                     raise SecurityError(error_msg)
@@ -302,71 +324,12 @@ class SecurityValidator:
             Sanitized string representation
         """
         try:
-            # Convert to string and truncate
-            result = str(data)
+            # Redact before truncating, so that a cut cannot separate a key from
+            # its value and leave part of the value behind.
+            result = _AUTH_SCHEME.sub(r"\1[REDACTED]", str(data))
+            result = _SENSITIVE_ASSIGNMENT.sub(r"\1[REDACTED]", result)
             if len(result) > max_length:
                 result = result[:max_length] + "... [truncated]"
-
-            # Enhanced sensitive patterns including variations
-            sensitive_patterns = [
-                # Basic patterns
-                "password",
-                "passwd",
-                "pass",
-                "pwd",
-                "token",
-                "auth_token",
-                "api_token",
-                "access_token",
-                "key",
-                "api_key",
-                "secret_key",
-                "private_key",
-                "public_key",
-                "secret",
-                "credential",
-                "credentials",
-                # Database and environment patterns
-                "db_password",
-                "db_pass",
-                "database_password",
-                "postgres_password",
-                "mysql_password",
-                "sqlite_password",
-                # Cloud and service patterns
-                "aws_secret",
-                "aws_key",
-                "azure_secret",
-                "gcp_key",
-                "stripe_secret",
-                "twilio_token",
-                "sendgrid_key",
-                # Generic sensitive patterns
-                "bearer",
-                "authorization",
-                "auth",
-                "session",
-            ]
-
-            result_lower = result.lower()
-
-            for pattern in sensitive_patterns:
-                if pattern in result_lower:
-                    # Improved redaction - match key-value pairs and redact values
-                    # Pattern matches: key="value", key='value', key=value, key: value, etc.
-                    patterns_to_redact = [
-                        rf"{re.escape(pattern)}\s*[:=]\s*['\"]?([^'\"\s]+)['\"]?",
-                        rf"{re.escape(pattern)}\s*['\"]?([^'\"\s]+)['\"]?",
-                        rf"(['\"]?{re.escape(pattern)}['\"]?\s*[:=]\s*['\"]?)([^'\"\s,]*)",
-                    ]
-
-                    for redact_pattern in patterns_to_redact:
-                        result = re.sub(
-                            redact_pattern,
-                            r"\1[REDACTED]",
-                            result,
-                            flags=re.IGNORECASE,
-                        )
 
             return result
         except Exception as e:

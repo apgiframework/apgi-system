@@ -1,5 +1,11 @@
 # APGI Implementation Validation & Formula Reference
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the v1.1 formula-to-code map for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](SSOT-V1.2-CONFORMANCE.md).
+
 ## 0. GLOBAL DEFINITIONS
 
 ```python
@@ -16,8 +22,8 @@ B_t: float                  # Ignition probability
 
 **Implementation Location:**
 
-- `@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:76-125` - FoundationalEquations class
-- `@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/equation_engine.py:78-136` - calculate_surprise()
+- `APGI_Equations.py:76-125` - FoundationalEquations class
+- `apgi_framework/engines/equation_engine.py:78-136` - calculate_surprise()
 
 ---
 
@@ -34,7 +40,7 @@ def prediction_error(observed: float, predicted: float) -> float:
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:76-89
+APGI_Equations.py:76-89
 ```
 
 ### 1.2 Running Mean / Variance (Windowed)
@@ -64,7 +70,7 @@ class RunningStatistics:
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:530-587
+APGI_Equations.py:530-587
 ```
 
 ### 1.3 Z-Score Standardization
@@ -81,8 +87,8 @@ def z_score(error: float, mean: float, std: float) -> float:
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:108-125
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:574-587
+APGI_Equations.py:108-125
+APGI_Equations.py:574-587
 ```
 
 ### 1.4 Separate Channels
@@ -95,7 +101,7 @@ z_i: float    # Interoceptive z-score
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/equation_engine.py:309-383
+apgi_framework/engines/equation_engine.py:309-383
 ```
 
 ## 2. PRECISION SYSTEM
@@ -114,8 +120,8 @@ def precision(variance: float) -> float:
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:91-106
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/precision_engine.py:192-208
+APGI_Equations.py:91-106
+apgi_framework/engines/precision_engine.py:192-208
 ```
 
 ### 2.2 Effective Interoceptive Precision
@@ -141,7 +147,7 @@ def effective_interoceptive_precision(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:161-186
+APGI_Equations.py:161-186
 ```
 
 **Status:** ⚠️ PARTIAL MISMATCH  
@@ -150,7 +156,7 @@ def effective_interoceptive_precision(
 **Alternative implementation (exponential):**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:976-978
+APGI_Equations.py:976-978
 # In PsychologicalState.__post_init__:
 self.Pi_i_eff_actual = self.Pi_i_baseline_actual * np.exp(self.beta * self.M_ca)
 ```
@@ -193,7 +199,7 @@ def precision_dynamics(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:481-522
+APGI_Equations.py:481-522
 ```
 
 **Status:** ⚠️ SIMPLIFIED  
@@ -239,9 +245,9 @@ def accumulated_signal(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/equation_engine.py:78-136
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:136-159
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:92-116
+apgi_framework/engines/equation_engine.py:78-136
+APGI_Equations.py:136-159
+apgi_framework/ignition/threshold.py:92-116
 ```
 
 **Status:** ⚠️ INCONSISTENT IMPLEMENTATIONS
@@ -270,9 +276,9 @@ def ignition_probability(S: float, theta: float, alpha: float) -> float:
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:188-209
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/equation_engine.py:138-203
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:126-127
+APGI_Equations.py:188-209
+apgi_framework/engines/equation_engine.py:138-203
+apgi_framework/ignition/threshold.py:126-127
 ```
 
 **Parameters:**
@@ -300,8 +306,8 @@ def is_ignition_triggered(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/engines/equation_engine.py:205-229
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:134-136
+apgi_framework/engines/equation_engine.py:205-229
+apgi_framework/ignition/threshold.py:134-136
 ```
 
 ### 4.3 Margin
@@ -315,7 +321,7 @@ delta = self.current_signal - self.current_threshold  # In threshold.py
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:126
+apgi_framework/ignition/threshold.py:126
 ```
 
 ## 5. CONTINUOUS-TIME DYNAMICS
@@ -364,8 +370,8 @@ def signal_dynamics(
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:220-269
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:98-116
+APGI_Equations.py:220-269
+apgi_framework/ignition/threshold.py:98-116
 ```
 
 ### 5.2 Threshold Dynamics
@@ -419,8 +425,8 @@ def threshold_dynamics(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:271-331
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:149-159
+APGI_Equations.py:271-331
+apgi_framework/ignition/threshold.py:149-159
 ```
 
 **Extensions:**
@@ -452,7 +458,7 @@ def _update_threshold(self, current_time: float) -> None:
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:149-159
+apgi_framework/ignition/threshold.py:149-159
 ```
 
 **Status:** ⚠️ SIMPLIFIED  
@@ -483,7 +489,7 @@ def metabolic_cost(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:633-658
+APGI_Equations.py:633-658
 ```
 
 ### 7.2 Landauer Limit
@@ -523,10 +529,10 @@ def euler_maruyama_step(X: float, drift: float, diffusion: float, dt: float, rng
 **Implementation:**
 
 ```text
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:251-269 (signal)
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:308-331 (threshold)
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:368-389 (somatic)
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:418-433 (arousal)
+APGI_Equations.py:251-269 (signal)
+APGI_Equations.py:308-331 (threshold)
+APGI_Equations.py:368-389 (somatic)
+APGI_Equations.py:418-433 (arousal)
 ```
 
 ## 9. LIQUID NEURAL NETWORK (RESERVOIR)
@@ -605,7 +611,7 @@ def hierarchical_level_dynamics(
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:660-714
+APGI_Equations.py:660-714
 ```
 
 **Status:** ⚠️ SIMPLIFIED  
@@ -661,8 +667,8 @@ if np.any(ignited):
 **Implementation:**
 
 ```python
-@/Users/apgiframework/Sites/PYTHON/apgi-system/apgi_framework/ignition/threshold.py:184-195
-@/Users/apgiframework/Sites/PYTHON/apgi-system/APGI_Equations.py:743  # rho parameter defined
+apgi_framework/ignition/threshold.py:184-195
+APGI_Equations.py:743  # rho parameter defined
 ```
 
 **Status:** ⚠️ PARTIAL  

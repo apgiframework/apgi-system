@@ -115,7 +115,7 @@ class TestParameterConfigPanel:
         # Check APGI parameters
         assert panel.param_vars["extero_precision"].get() == 2.0
         assert panel.param_vars["intero_precision"].get() == 1.5
-        assert panel.param_vars["threshold"].get() == 3.5
+        assert panel.param_vars["threshold"].get() == 0.35
 
         # Check experimental parameters
         assert panel.exp_vars["n_trials"].get() == 1000

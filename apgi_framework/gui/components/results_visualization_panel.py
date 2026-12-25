@@ -1152,14 +1152,12 @@ class ResultsVisualizationPanel(ctk.CTkFrame):
         """Plot statistical significance comparison across runs."""
         if self.test_run_history:
             run_names = [f"Run {i + 1}" for i in range(len(self.test_run_history))]
-            # Mock statistical significance scores (would need real calculation)
-            significance_scores = [
-                run.get("falsification_rate", 0) * 0.8 for run in self.test_run_history
-            ]  # Simplified
+            # NaN draws no bar: runs without a p-value stay visibly empty
+            p_values = [run.get("p_value", float("nan")) for run in self.test_run_history]
 
             self.ax4.bar(
                 run_names,
-                significance_scores,
+                p_values,
                 color=self.plot_colors["warning"],
                 alpha=0.7,
             )
@@ -1169,7 +1167,7 @@ class ResultsVisualizationPanel(ctk.CTkFrame):
                 linestyle="--",
                 label="α = 0.05",
             )
-            self.ax4.set_ylabel("Significance Score")
+            self.ax4.set_ylabel("p-value")
             self.ax4.set_title("Statistical Significance Comparison", fontweight="bold")
             self.ax4.legend()
             self.ax4.grid(True, alpha=0.3)
@@ -1243,7 +1241,7 @@ class ResultsVisualizationPanel(ctk.CTkFrame):
     def _plot_signature_distributions(self) -> None:
         """Plot neural signature distributions."""
         if self.results_data:
-            # Create mock neural signatures for visualization
+            # Group the reported signatures by outcome
             signatures = []
             for r in self.results_data:
                 sig = {

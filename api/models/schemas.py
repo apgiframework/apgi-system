@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from apgi_framework.platform_utils import find_shipped_config
+
 # ============================================================================
 # Enums
 # ============================================================================
@@ -42,7 +44,9 @@ class TaskStatusEnum(str, Enum):
 class SessionCreateRequest(BaseModel):
     """Request to create new simulation session."""
 
-    config_path: Optional[str] = Field(None, description="Path to YAML configuration file")
+    config_path: Optional[str] = Field(
+        None, description="Name of a shipped configuration, for example config/default.yaml"
+    )
     custom_config: Optional[Dict[str, Any]] = Field(
         None, description="Custom configuration overrides"
     )
@@ -56,13 +60,7 @@ class SessionCreateRequest(BaseModel):
         if v is None:
             return v
 
-        # Unquote URL-encoded variants (like %2e%2e for ..)
-        from urllib.parse import unquote
-
-        decoded_v = unquote(v)
-
-        if ".." in decoded_v or decoded_v.startswith("/") or "\\" in decoded_v:
-            raise ValueError("Invalid config_path: path traversal not allowed")
+        find_shipped_config(v)  # raises ValueError for any other file
         return v
 
     model_config = ConfigDict(

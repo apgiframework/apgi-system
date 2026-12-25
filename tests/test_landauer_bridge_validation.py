@@ -17,6 +17,7 @@ Tests cover:
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from apgi_framework.data import (
     AllenLoader,
@@ -184,16 +185,27 @@ class TestCRCNSIntegration:
     def test_metabolic_burst_detection(self):
         """Test metabolic burst detection."""
         time = np.arange(1000) * 10.0
-        fluorescence = np.random.randn(1000)
+        rng = np.random.default_rng(0)
+        fluorescence = rng.normal(0.0, 0.5, 1000)
 
-        # Add a burst
+        # Add a burst from 2000 ms to 2990 ms
         fluorescence[200:300] += 5.0
 
         dataset = CRCNSAC1Dataset(fluorescence=fluorescence, time=time)
         bursts = dataset.detect_metabolic_bursts(threshold_std=2.0)
 
-        # Should detect the burst
-        assert len(bursts) >= 1
+        (burst,) = bursts
+        assert burst["start_ms"] == 2000.0
+        assert burst["end_ms"] == 2990.0
+        assert burst["duration_ms"] == pytest.approx(1000.0)
+
+    def test_firing_rate_of_a_whole_number_of_windows(self):
+        """The last window ends with the recording and must not read past it."""
+        dataset = CRCNSV1Dataset(
+            spikes=np.array([10.0, 20.0, 950.0]), lfp=np.zeros(1000), time=np.arange(1000) * 1.0
+        )
+        rates = dataset.compute_firing_rate(window_ms=100.0)
+        assert rates.tolist() == [20.0] + [0.0] * 8 + [10.0]
 
 
 class TestAllenIntegration:
@@ -214,7 +226,7 @@ class TestAllenIntegration:
         )
 
         assert dataset.num_neurons == 50
-        assert dataset.duration_ms == 33300.0
+        assert dataset.duration_ms == pytest.approx(999 * 33.33)
         assert dataset.brain_region == "VISp"
 
     def test_pci_like_complexity(self):
@@ -242,10 +254,10 @@ class TestAllenIntegration:
         neuron_ids = [f"neuron_{i}" for i in range(20)]
 
         dataset = AllenVisualCodingDataset(
-            fluorescence=fluorescence, time=time, neuron_ids=neuron_ids
+            fluorescence=fluorescence, time=time, neuron_ids=neuron_ids, sampling_rate_hz=100.0
         )
 
-        reservoir_state = dataset.compute_reservoir_state(reservoir_size=10)
+        reservoir_state = dataset.compute_reservoir_state(reservoir_size=10, time_window_ms=1000.0)
 
         assert reservoir_state.shape[0] == 10
         assert reservoir_state.shape[1] == 100
@@ -381,7 +393,7 @@ class TestMetabolicCalibration:
         assert "atp_total" in cost
         assert "atp_dynamic" in cost
         assert "atp_static" in cost
-        assert "kappa_landauer" in cost
+        assert "kappa_atp_per_bit" in cost
         assert cost["atp_total"] > 0
         assert cost["atp_dynamic"] > 0
         assert cost["atp_static"] > 0
@@ -416,10 +428,8 @@ class TestMetabolicCalibration:
             ignition_duration_ms=300.0,
         )
 
-        # κ should be ≥ kTln2 ≈ 2.87e-21 J at 300K
-        # In our units, this is a very small number
-        # The key is that κ should be positive and physically meaningful
-        assert cost["kappa_landauer"] > 0
+        # Dissipation cannot be below the Landauer bound: R_L >= 1.
+        assert cost["erasure_ratio"] >= 1
 
 
 class TestEndToEndValidation:
@@ -455,7 +465,7 @@ class TestEndToEndValidation:
         )
 
         # Validate Landauer inequality
-        assert cost["kappa_landauer"] > 0
+        assert cost["erasure_ratio"] >= 1
         assert len(csd_events) >= 0
 
     def test_allen_to_landauer_bridge(self, tmp_path: Path):
@@ -491,7 +501,7 @@ class TestEndToEndValidation:
         )
 
         # Validate Landauer inequality
-        assert cost["kappa_landauer"] > 0
+        assert cost["erasure_ratio"] >= 1
         assert complexity["participation_ratio"] > 0
 
     def test_huggingface_to_landauer_bridge(self, tmp_path: Path):
@@ -528,7 +538,7 @@ class TestEndToEndValidation:
         )
 
         # Validate Landauer inequality
-        assert cost["kappa_landauer"] > 0
+        assert cost["erasure_ratio"] >= 1
         assert 0 <= threshold_metrics["allostatic_threshold"] <= 1
 
 
@@ -563,5 +573,5 @@ class TestIntegrationWithEmpiricalCatalog:
         assert "I-33" in ds19.apgi_innovations
 
         ds20 = EMPIRICAL_DATASETS["DS-20"]
-        assert "Allostatic Threshold" in ds20.key_measures
+        assert "Allostatic Threshold theta(t)" in ds20.key_measures
         assert "I-29" in ds20.apgi_innovations

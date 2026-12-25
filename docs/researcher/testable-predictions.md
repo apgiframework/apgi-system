@@ -1,5 +1,11 @@
 # APGI Framework — Testable Predictions
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the exploratory predictions written before the registered protocols for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](../technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](../SSOT-V1.2-CONFORMANCE.md).
+
 Testable Predictions: Empirical Validation Roadmap
 
 To guard against post-hoc rationalization, the APGI framework establishes a priori evidential standards that define what constitutes strong support, weak support, or falsification of its core predictions. These criteria apply uniformly across empirical domains and are grounded in effect size, statistical significance, and replicability. These standards anchor the APGI framework’s commitment to empirical rigor and ensure that its specific, falsifiable predictions—spanning neural dynamics, neuromodulation, and behavioral correlates—can be objectively evaluated. The following section presents a comprehensive and prioritized list of such empirical tests.

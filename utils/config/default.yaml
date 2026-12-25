@@ -17,14 +17,14 @@ logging:
   log_rotation: 10 MB
 model:
   alpha: 5.0
-  gamma_A: 0.1
-  gamma_M: -0.3
-  rho: 0.7
-  sigma_S: 0.05
-  sigma_theta: 0.02
-  tau_S: 0.5
-  tau_theta: 30.0
-  theta_0: 0.5
+  gamma_A: 0.01
+  gamma_M: 0.01
+  rho: 0.3
+  sigma_S: 0.0
+  sigma_theta: 0.0
+  tau_S: 0.3
+  tau_theta: 20.0
+  theta_0: 0.35
 simulation:
   default_dt: 0.01
   default_steps: 1000

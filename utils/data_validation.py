@@ -701,7 +701,7 @@ class DataPreprocessor:
 
         # Convert timestamp if present
         if "timestamp" in df.columns:
-            df.loc[:, "timestamp"] = pd.to_datetime(df["timestamp"])
+            df["timestamp"] = pd.to_datetime(df["timestamp"])
 
         return df
 
@@ -854,28 +854,25 @@ class DataPreprocessor:
     def resample_data(
         self, df: pd.DataFrame, target_rate: float, time_column: str = "timestamp"
     ) -> pd.DataFrame:
-        """Resample data to target sampling rate."""
+        """Resample data to ``target_rate`` samples per second (Hz)."""
         if time_column not in df.columns:
             raise ValueError(f"Time column '{time_column}' not found")
+        if target_rate <= 0:
+            raise ValueError("target_rate must be positive")
 
-        df_resampled = df.copy()
-        df_resampled = df_resampled.set_index(time_column)
+        indexed = df.assign(**{time_column: pd.to_datetime(df[time_column])})
+        bins = indexed.set_index(time_column).resample(pd.Timedelta(seconds=1 / target_rate))
 
-        # Calculate target frequency
-        target_freq = f"{int(target_rate)}s"
-
-        # Resample numeric columns
-        numeric_cols = df_resampled.select_dtypes(include=[np.number]).columns
-        df_resampled = df_resampled[numeric_cols].resample(target_freq).mean()
-
-        # Forward fill non-numeric columns
-        non_numeric_cols = df.select_dtypes(exclude=[np.number]).columns
-        if len(non_numeric_cols) > 0:
-            df_non_numeric = df[non_numeric_cols].copy()
-            df_non_numeric[time_column] = pd.to_datetime(df[time_column])
-            df_non_numeric = df_non_numeric.set_index(time_column)
-            df_non_numeric = df_non_numeric.resample(target_freq).ffill()
-            df_resampled = pd.concat([df_resampled, df_non_numeric], axis=1)
+        # Average the numbers; for anything else take the first in the bin, then the last seen
+        df_resampled = bins.agg(
+            {
+                col: "mean" if pd.api.types.is_numeric_dtype(df[col]) else "first"
+                for col in df.columns
+                if col != time_column
+            }
+        )
+        other = [col for col in df_resampled.columns if not pd.api.types.is_numeric_dtype(df[col])]
+        df_resampled[other] = df_resampled[other].ffill()
 
         self.preprocessing_steps.append(f"Resampled data to {target_rate} Hz")
         return df_resampled.reset_index()  # type: ignore[no-any-return]

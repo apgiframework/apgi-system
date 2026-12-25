@@ -4,6 +4,7 @@ Health Check Service
 Service for checking the health of API dependencies.
 """
 
+import asyncio
 import logging
 from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
@@ -12,6 +13,7 @@ import redis.asyncio as redis
 from celery import Celery  # type: ignore
 from sqlalchemy import text
 
+from apgi_framework import __version__
 from api.celery_app import celery_app as default_celery_app
 from api.database.connection import get_db_context
 
@@ -46,7 +48,7 @@ class HealthCheckService:
         try:
             with get_db_context() as db:
                 # Execute simple query to verify connection with 5s timeout
-                db.execute(text("SET statement_timeout = 5000"))
+                db.execute(text("SET LOCAL statement_timeout = 5000"))
                 result = db.execute(text("SELECT 1"))
                 result.fetchone()
             return "healthy", "Database connection successful"
@@ -66,8 +68,6 @@ class HealthCheckService:
 
         try:
             # Ping Redis to verify connection with 5s timeout
-            import asyncio
-
             await asyncio.wait_for(self.redis_client.ping(), timeout=5.0)  # type: ignore[arg-type]
             return "healthy", "Redis connection successful"
         except asyncio.TimeoutError:
@@ -135,6 +135,12 @@ class HealthCheckService:
                     f"Celery health check failed - configuration or broker issue: {str(e)}",
                 )
 
+    async def check_readiness(self) -> Dict[str, str]:
+        """Status of what a request needs: the database and Redis, not the task workers."""
+        database, _ = await asyncio.to_thread(self.check_database)
+        redis_status, _ = await self.check_redis()
+        return {"database": database, "redis": redis_status}
+
     async def perform_health_check(self) -> Dict[str, Any]:
         """
         Perform comprehensive health check on all dependencies.
@@ -143,13 +149,13 @@ class HealthCheckService:
             Dict containing overall status and individual component checks
         """
         # Check database
-        db_status, db_message = self.check_database()
+        db_status, db_message = await asyncio.to_thread(self.check_database)
 
         # Check Redis
         redis_status, redis_message = await self.check_redis()
 
         # Check Celery
-        celery_status, celery_message = self.check_celery()
+        celery_status, celery_message = await asyncio.to_thread(self.check_celery)
 
         # Determine overall status
         all_healthy = all(
@@ -160,7 +166,7 @@ class HealthCheckService:
 
         return {
             "status": overall_status,
-            "version": "1.0.0",
+            "version": __version__,
             "timestamp": datetime.utcnow().isoformat() + "Z",
             "checks": {
                 "database": {"status": db_status, "message": db_message},

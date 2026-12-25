@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:05:55.110251'
 dependencies: []
-description: Failure to elevate the ignition threshold (θt) at sleep onset.
+description: 'Failure to elevate the ignition threshold (θt) at sleep onset. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: insomnia
 parameters:
   model:
-    alpha: 10.0
-    gamma_A: 0.35
-    gamma_M: -0.2
-    tau_S: 0.3
-    tau_theta: 40.0
-    theta_0: 0.35
+    alpha: 4.61
+    gamma_A: 0.012
+    gamma_M: -0.007
+    tau_S: 0.27
+    tau_theta: 22.73
+    theta_0: 0.42
 tags:
 - sleep
 - arousal

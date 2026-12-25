@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T10:48:12.890251'
 dependencies: []
-description: Driven by hyper-precise traumatic somatic markers that lower thresholds in safe contexts.
+description: 'Driven by hyper-precise traumatic somatic markers that lower thresholds in safe contexts. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: ptsd
 parameters:
   model:
-    alpha: 14.0
-    gamma_A: 0.30
-    gamma_M: -0.3
+    alpha: 5.76
+    gamma_A: 0.01
+    gamma_M: -0.01
     tau_S: 0.25
-    tau_theta: 15.0
-    theta_0: 0.35
+    tau_theta: 13.64
+    theta_0: 0.42
 tags:
 - trauma
 - ptsd

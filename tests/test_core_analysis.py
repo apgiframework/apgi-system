@@ -16,93 +16,32 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent / "core" / "analysis"))
 
 # Import specific function from threshold_phenomenon
+from core.analysis.surprise_dynamics import SurpriseDynamicsAnalyzer
 from core.analysis.threshold_phenomenon import ignition_probability
 
 
 class TestSurpriseDynamics:
-    """Test surprise dynamics calculations and simulations."""
+    """Test the summary of a session."""
 
-    def test_surprise_calculation(self):
-        """Test total surprise calculation."""
-        # Test basic surprise calculation
-        pi_e = 1.0
-        pi_i = 0.8
-        epsilon_e = 0.5
-        epsilon_i = 0.3
+    def test_simulated_session_is_seeded(self):
+        analyzer = SurpriseDynamicsAnalyzer()
+        first = analyzer.analyze_surprise_dynamics(duration_s=2.0, seed=1)
+        second = analyzer.analyze_surprise_dynamics(duration_s=2.0, seed=1)
+        np.testing.assert_array_equal(first.total_surprise, second.total_surprise)
+        assert first.total_surprise.min() < 0  # the v1.2 signal is signed
 
-        S_t = pi_e * np.abs(epsilon_e) + pi_i * np.abs(epsilon_i)
-        expected = 1.0 * 0.5 + 0.8 * 0.3
+    def test_supplied_session(self):
+        result = SurpriseDynamicsAnalyzer().analyze_surprise_dynamics(
+            {"signal": [0.0, 1.0], "threshold": [0.5, 0.5], "ignition": [0, 1]}
+        )
+        assert (result.mean_surprise, result.ignition_fraction) == (0.5, 0.5)
+        assert result.ignition_events.tolist() == [False, True]
 
-        assert S_t == expected
-
-    def test_ignition_detection(self):
-        """Test ignition event detection."""
-        # Create test data
-        S_t = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-        theta_t = np.array([2.5, 2.5, 2.5, 2.5, 2.5])
-
-        ignitions = S_t > theta_t
-        expected = np.array([False, False, True, True, True])
-
-        np.testing.assert_array_equal(ignitions, expected)
-
-    def test_dynamic_threshold_simulation(self):
-        """Test dynamic threshold simulation."""
-        np.random.seed(42)
-        steps = 10
-
-        # Generate test data
-        epsilon_e = np.random.normal(0, 1, steps)
-        epsilon_i = np.random.normal(0, 1, steps)
-        pi_e = 1.0
-        pi_i = np.abs(np.random.normal(1, 0.5, steps))
-
-        # Calculate dynamic threshold
-        theta_t = 1.5 + np.cumsum(np.random.normal(0, 0.1, steps)) * 0.2
-
-        # Verify threshold is dynamic (not constant)
-        assert not np.allclose(theta_t, theta_t[0])
-
-        # Calculate total surprise
-        S_t = pi_e * np.abs(epsilon_e) + pi_i * np.abs(epsilon_i)
-
-        # Verify surprise is always positive
-        assert np.all(S_t >= 0)
-
-        # Detect ignitions
-        ignitions = S_t > theta_t
-        assert len(ignitions) == steps
-        assert all(isinstance(ig, (bool, np.bool_)) for ig in ignitions)
-
-    def test_precision_effects(self):
-        """Test effects of precision weights on surprise."""
-        epsilon_e = 0.5
-        epsilon_i = 0.5
-
-        # Test different precision weights
-        pi_e_low, pi_i_low = 0.5, 0.5
-        pi_e_high, pi_i_high = 2.0, 2.0
-
-        S_t_low = pi_e_low * np.abs(epsilon_e) + pi_i_low * np.abs(epsilon_i)
-        S_t_high = pi_e_high * np.abs(epsilon_e) + pi_i_high * np.abs(epsilon_i)
-
-        # Higher precision should lead to higher surprise
-        assert S_t_high > S_t_low
-
-    def test_somatic_bias_variation(self):
-        """Test somatic bias variation in interoceptive precision."""
-        np.random.seed(42)
-        steps = 100
-
-        # Generate interoceptive precision with variation
-        pi_i = np.abs(np.random.normal(1, 0.5, steps))
-
-        # Verify variation exists
-        assert np.std(pi_i) > 0
-        assert np.all(pi_i >= 0)  # Should be non-negative
-
-        # Verify mean is close to expected
-        assert abs(np.mean(pi_i) - 1.0) < 0.5  # Within reasonable range
+    def test_unequal_traces_are_rejected(self):
+        with pytest.raises(ValueError, match="equally long"):
+            SurpriseDynamicsAnalyzer().analyze_surprise_dynamics(
+                {"signal": [0.0], "threshold": [0.5, 0.5], "ignition": [0, 1]}
+            )
 
 
 class TestThresholdPhenomenon:

@@ -107,19 +107,20 @@ class TestPrecisionWeighting:
         assert result_intero["interoceptive"] >= result_extero["interoceptive"]
 
     def test_neuromodulator_effects(self, simple_config: dict[str, Any]) -> None:
-        """Test neuromodulator effects on precision."""
-        precision = PrecisionWeighting(simple_config)
+        """ACh gates exteroceptive precision and NE interoceptive precision (SSOT v1.2)."""
 
-        # Baseline precision
-        baseline_result = precision.update(extero_error_variance=1.0)
-        baseline_extero = baseline_result["exteroceptive"]
+        def precisions(ach: float = 0.5, ne: float = 0.5) -> dict[str, float]:
+            weighting = PrecisionWeighting(simple_config)
+            weighting.set_neuromodulator(NeuromodulatorType.ACETYLCHOLINE, ach)
+            weighting.set_neuromodulator(NeuromodulatorType.NOREPINEPHRINE, ne)
+            return weighting.update(extero_error_variance=1.0, intero_error_variance=1.0)
 
-        # High norepinephrine should increase precision
-        precision.set_neuromodulator(NeuromodulatorType.NOREPINEPHRINE, 1.0)
-        ne_result = precision.update(extero_error_variance=1.0)
-        ne_extero = ne_result["exteroceptive"]
+        tonic, high_ach, high_ne = precisions(), precisions(ach=1.0), precisions(ne=1.0)
 
-        assert ne_extero > baseline_extero
+        assert high_ach["exteroceptive"] > tonic["exteroceptive"]
+        assert high_ach["interoceptive"] == tonic["interoceptive"]
+        assert high_ne["interoceptive"] > tonic["interoceptive"]
+        assert high_ne["exteroceptive"] == tonic["exteroceptive"]
 
     def test_fatigue_effects(self, simple_config: dict[str, Any]) -> None:
         """Test fatigue effects on precision."""

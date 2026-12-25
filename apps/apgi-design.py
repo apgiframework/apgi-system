@@ -2,8 +2,11 @@
 """
 APGI Design Template & Interactive Visualization System
 ========================================================
-A comprehensive design system for the APGI (Attention, Precision, Global workspace, Ignition)
-framework with interactive parameter exploration, real-time visualization, and state tracking.
+LEGACY: a visual design template on its own illustrative scale, not SSOT v1.2 conformant. It
+uses the uncentered drive PI * |z| and thresholds of 2 to 4, and its presets are unfitted
+examples. The canonical v1.2 equations are in apgi_framework/ssot/core.py.
+
+A design system for the APGI (Allostatic Precision-Gated Ignition) framework with interactive parameter exploration, real-time visualization, and state tracking.
 
 Features:
   - Visual identity system with APGI color palette
@@ -17,7 +20,8 @@ Features:
 References:
   - Friston, K. (2010). The free-energy principle. Nat Rev Neurosci, 11, 127-138.
   - Barrett, L. F., & Simmons, W. K. (2015). Interoceptive predictions in the brain.
-  - Dehaene, S., et al. (2014). Experimental and theoretical approaches to conscious processing.
+  - Dehaene, S., & Changeux, J.-P. (2011). Experimental and theoretical approaches to
+    conscious processing. Neuron, 70, 200-227.
 """
 
 import csv
@@ -52,6 +56,9 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
+# The trajectory is an illustration, so it is reproducible from launch to launch
+_RNG = np.random.default_rng(0)
 
 # ============================================================================
 # 1. VISUAL IDENTITY SYSTEM (apgi/colors.py & typography)
@@ -191,8 +198,8 @@ def calculate_threshold_crossing(
         Friston, K. (2010). The free-energy principle. Nat Rev Neurosci, 11, 127-138.
         Barrett, L. F., & Simmons, W. K. (2015). Interoceptive predictions in the brain.
             Nat Rev Neurosci, 16, 419-429.
-        Dehaene, S., et al. (2014). Experimental and theoretical approaches to conscious
-            processing. Neuron, 70(2), 200-227.
+        Dehaene, S., & Changeux, J.-P. (2011). Experimental and theoretical approaches to
+            conscious processing. Neuron, 70, 200-227.
     """
     # Validate inputs
     if not all(
@@ -213,12 +220,12 @@ def calculate_threshold_crossing(
 def integrate_euler_maruyama(
     st: float, mu: float = 0.1, sigma: float = 0.5, dt: float = 0.1
 ) -> float:
-    """Single step of Euler-Maruyama SDE integration."""
+    """Single step of Euler-Maruyama SDE integration (seeded module generator)."""
     if sigma < 0:
         raise ValueError("Sigma must be non-negative")
     if dt <= 0:
         raise ValueError("dt must be positive")
-    dW = np.sqrt(dt) * np.random.standard_normal()
+    dW = np.sqrt(dt) * _RNG.standard_normal()
     return float(st + mu * dt + sigma * dW)
 
 
@@ -294,7 +301,7 @@ def plot_apgi_radar(
     ax.figure.text(
         0.01,
         0.01,
-        "APGI Framework — Friston 2010; Barrett 2017; Dehaene 2014",
+        "Legacy design template, illustrative scale (not APGI v1.2)",
         fontsize=6,
         color="#4A5568",
         alpha=0.7,
@@ -354,7 +361,7 @@ def plot_correlation_heatmap(ax, corr_matrix: np.ndarray):
     ax.figure.text(
         0.01,
         0.01,
-        "Correlation matrix. Pearson r. See apgi.stats.correlate_parameters()",
+        "Correlation matrix. Pearson r.",
         fontsize=6,
         color="#4A5568",
         alpha=0.7,
@@ -1000,43 +1007,25 @@ class APGICanvas:
         self.canvas.draw()
 
     def _calculate_correlation_matrix(self, data: dict) -> np.ndarray:
-        """Calculate real correlation matrix from parameter history if available."""
-        if hasattr(self, "history") and len(self.history) > 5:
-            # Use real history
-            bt = np.array([h["threshold"] for h in self.history])
-            pi = np.array([h["precision"] for h in self.history])
-            eps = np.array([h["prediction_error"] for h in self.history])
-            beta = np.array([h["neuromodulator"] for h in self.history])
-            st = np.array(
-                [h.get("signal_strength", pi[i] * abs(eps[i])) for i, h in enumerate(self.history)]
-            )
-
-            # Ensure enough samples
-            if len(bt) < 100:
-                # Pad with small noise to stabilize correlation
-                n_pad = 100 - len(bt)
-                bt = np.append(bt, [bt[-1] + np.random.normal(0, 0.01) for _ in range(n_pad)])
-                pi = np.append(pi, [pi[-1] + np.random.normal(0, 0.01) for _ in range(n_pad)])
-                eps = np.append(eps, [eps[-1] + np.random.normal(0, 0.01) for _ in range(n_pad)])
-                beta = np.append(beta, [beta[-1] + np.random.normal(0, 0.01) for _ in range(n_pad)])
-                st = np.append(st, [st[-1] + np.random.normal(0, 0.01) for _ in range(n_pad)])
-        else:
-            # Initial dummy simulation
-            bt = np.array([data["bt"] + np.random.normal(0, 0.1) for _ in range(100)])
-            pi = np.array([data["pi"] + np.random.normal(0, 0.05) for _ in range(100)])
-            eps = np.array([data["eps"] + np.random.normal(0, 0.2) for _ in range(100)])
-            beta = np.array([data["beta"] + np.random.normal(0, 0.1) for _ in range(100)])
-            st = pi * np.abs(eps)
-
-        params = np.column_stack([bt, pi, eps, beta, st])
-        # Add epsilon to prevent constant values causing NaNs in correlation
-        params += np.random.normal(0, 1e-6, params.shape)
-        return np.corrcoef(params.T)
+        """Correlations over the slider history; NaN where there is no variation to correlate."""
+        history = getattr(self, "history", [])
+        keys = ("threshold", "precision", "prediction_error", "neuromodulator")
+        if len(history) < 3:
+            return np.full((5, 5), np.nan)
+        params = np.array(
+            [
+                [h[k] for k in keys]
+                + [h.get("signal_strength", h["precision"] * abs(h["prediction_error"]))]
+                for h in history
+            ]
+        )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.corrcoef(params.T)
 
         self.fig.text(
             0.01,
             0.01,
-            "APGI Framework — Friston 2010; Barrett 2017; Dehaene 2014",
+            "Legacy design template, illustrative scale (not APGI v1.2)",
             fontsize=6,
             color="#4A5568",
             alpha=0.7,
@@ -1122,7 +1111,7 @@ class APGIControlPanel(tk.Frame):
                 10.0,
                 3.0,
                 0.1,
-                "Dehaene et al. 2014, Eq. 1",
+                "Legacy design scale, unfitted",
                 self.theme_manager,
             ),
             "precision": APGIParameterSlider(
@@ -1134,7 +1123,7 @@ class APGIControlPanel(tk.Frame):
                 1.0,
                 0.5,
                 0.01,
-                "Friston 2010, Eq. 7",
+                "Legacy design scale, unfitted",
                 self.theme_manager,
             ),
             "prediction_error": APGIParameterSlider(
@@ -1146,7 +1135,7 @@ class APGIControlPanel(tk.Frame):
                 5.0,
                 1.5,
                 0.1,
-                "Barrett & Simmons 2015, Eq. 2",
+                "Legacy design scale, unfitted",
                 self.theme_manager,
             ),
             "neuromodulator": APGIParameterSlider(
@@ -1158,7 +1147,7 @@ class APGIControlPanel(tk.Frame):
                 3.0,
                 0.0,
                 0.1,
-                "Friston et al. 2012, Eq. 4",
+                "Legacy design scale, unfitted",
                 self.theme_manager,
             ),
         }
@@ -1466,7 +1455,7 @@ class APGIMainWindow:
 
     def __init__(self, root, app_name: str = "Neuroscape / Architect"):
         self.root = root
-        self.root.title(f"APGI {app_name}")
+        self.root.title(f"APGI {app_name} - legacy design template")
         self.root.geometry("1100x750")
         self.root.minsize(1100, 750)
 

@@ -1,16 +1,21 @@
 from typing import Any, Dict
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from apgi_framework.compliance.compliance_framework import get_compliance_framework
+from api.services.authorization import Permission, require_permission
 
 router = APIRouter(prefix="/v1/compliance", tags=["Compliance"])
 
 
-@router.get("/export", response_model=Dict[str, Any])
+@router.get(
+    "/export",
+    response_model=Dict[str, Any],
+    dependencies=[Depends(require_permission(Permission.SYSTEM_ADMIN))],
+)
 async def export_compliance_evidence() -> Dict[str, Any]:
     """
-    Export compliance evidence pack to compliance management system.
+    Export compliance evidence pack to compliance management system (system administrators only).
     This generates a comprehensive compliance report including active consent records,
     data classifications, and retention schedules.
     """

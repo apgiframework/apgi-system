@@ -192,7 +192,8 @@ def scan_text(rel: str, text: str, ids: Dict[str, Any]) -> List[Finding]:
     }
     for lineno, line in enumerate(text.splitlines(), 1):
         for m in DOI_RE.finditer(line):
-            if m.group(0) != ids["doi"] and m.group(0) not in ids["example_dois"]:
+            known = {ids["doi"], *ids["example_dois"], *ids.get("related_dois", [])}
+            if m.group(0) not in known:
                 findings.append(Finding(rel, lineno, f"DOI {m.group(0)} differs from {ids['doi']}"))
         # 16-digit groups also match card numbers, so only lines that talk about ORCID count
         for m in ORCID_RE.finditer(line if "orcid" in line.lower() else ""):

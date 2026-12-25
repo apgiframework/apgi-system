@@ -54,7 +54,7 @@ class DataExporter:
         data_entry = {
             "time": current_time,
             "ignition": 1 if state["ignition"]["ignition_occurred"] else 0,
-            "free_energy": to_scalar(state["ignition"]["total_signal"]),
+            "free_energy": to_scalar(state["free_energy"]),
             "extero_precision": to_scalar(state["precision"]["exteroceptive"]),
             "intero_precision": to_scalar(state["precision"]["interoceptive"]),
             "metabolic_reserves": to_scalar(state["metabolism"]["reserves"]),

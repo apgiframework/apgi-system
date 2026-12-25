@@ -57,6 +57,11 @@ class CRCNSV1Dataset:
     brain_region: str = "V1"
     subject_id: str = ""
 
+    @property
+    def duration_ms(self) -> float:
+        """Time between the first and last sample, in milliseconds."""
+        return float(self.time[-1] - self.time[0]) if len(self.time) > 1 else 0.0
+
     def compute_lfp_autocorrelation(self, max_lag_ms: float = 100.0) -> npt.NDArray[np.float64]:
         """Compute LFP autocorrelation for Critical Slowing Down detection.
 
@@ -129,11 +134,8 @@ class CRCNSV1Dataset:
         firing_rates = np.zeros(n_windows)
 
         for i in range(n_windows):
-            start_idx = i * window_samples
-            end_idx = (i + 1) * window_samples
-            window_spikes = np.sum(
-                (self.spikes >= self.time[start_idx]) & (self.spikes < self.time[end_idx])
-            )
+            start_ms = self.time[i * window_samples]
+            window_spikes = np.sum((self.spikes >= start_ms) & (self.spikes < start_ms + window_ms))
             firing_rates[i] = window_spikes / (window_ms / 1000.0)
 
         return firing_rates
@@ -178,59 +180,66 @@ class CRCNSAC1Dataset:
         Returns:
             Metabolic cost proxy (integrated signal above baseline)
         """
-        # Compute baseline from pre-stimulation period
-        if len(self.stimulation_times) > 0 and self.stimulation_times[0] > baseline_window_ms:
-            baseline_mask = self.time < self.stimulation_times[0]
-        else:
-            baseline_mask = self.time < baseline_window_ms
-
-        if np.any(baseline_mask):
-            baseline = np.mean(self.fluorescence[baseline_mask])
-        else:
-            baseline = np.mean(self.fluorescence)
-
-        # Compute signal above baseline
-        signal_above_baseline = np.maximum(self.fluorescence - baseline, 0)
-
         # Integrate to get metabolic cost proxy
         dt_ms = np.mean(np.diff(self.time)) if len(self.time) > 1 else 1.0
-        metabolic_proxy = np.cumsum(signal_above_baseline) * dt_ms
+        return np.cumsum(self._signal_above_baseline(baseline_window_ms)) * dt_ms
 
-        return metabolic_proxy
+    def _baseline_mask(self, baseline_window_ms: float) -> npt.NDArray[np.bool_]:
+        """Samples before the first stimulus, or within the window if there is none."""
+        if len(self.stimulation_times) > 0 and self.stimulation_times[0] > baseline_window_ms:
+            mask = self.time < self.stimulation_times[0]
+        else:
+            mask = self.time < baseline_window_ms
+        return mask if np.any(mask) else np.ones(len(self.time), dtype=bool)
+
+    def _signal_above_baseline(self, baseline_window_ms: float) -> npt.NDArray[np.float64]:
+        baseline = np.mean(self.fluorescence[self._baseline_mask(baseline_window_ms)])
+        return np.maximum(self.fluorescence - baseline, 0)
 
     def detect_metabolic_bursts(
-        self, threshold_std: float = 2.0, min_duration_ms: float = 50.0
+        self,
+        threshold_std: float = 2.0,
+        min_duration_ms: float = 50.0,
+        baseline_window_ms: float = 500.0,
     ) -> List[Dict[str, Any]]:
-        """Detect metabolic bursts (periods of elevated ATP consumption).
+        """Detect metabolic bursts: sustained runs of the signal above its baseline.
+
+        The test uses the signal itself. Its running integral never falls, so it cannot
+        mark where a burst ends.
 
         Args:
             threshold_std: Threshold in standard deviations above baseline
             min_duration_ms: Minimum burst duration in milliseconds
+            baseline_window_ms: Baseline window used when there is no earlier stimulus
 
         Returns:
             List of detected metabolic bursts
         """
-        metabolic_proxy = self.compute_metabolic_cost_proxy()
-        baseline = np.mean(metabolic_proxy[:10])
-        threshold = baseline + threshold_std * np.std(metabolic_proxy[:10])
+        if len(self.time) < 2:
+            return []
+        signal = self._signal_above_baseline(baseline_window_ms)
+        threshold = threshold_std * np.std(
+            self.fluorescence[self._baseline_mask(baseline_window_ms)]
+        )
+        dt_ms = float(np.mean(np.diff(self.time)))
 
-        above_threshold = metabolic_proxy > threshold
-        changes = np.diff(above_threshold.astype(int))
-        starts = np.where(changes == 1)[0] + 1
-        ends = np.where(changes == -1)[0] + 1
+        # Padding closes a run that touches either end of the recording.
+        changes = np.diff(np.concatenate(([0], (signal > threshold).astype(int), [0])))
+        starts = np.where(changes == 1)[0]
+        ends = np.where(changes == -1)[0]
 
         bursts = []
         for start, end in zip(starts, ends):
-            duration_ms = (end - start) * 1000.0 / self.sampling_rate_hz
+            duration_ms = (end - start) * dt_ms
             if duration_ms > min_duration_ms:
                 bursts.append(
                     {
                         "start_ms": float(self.time[start]),
-                        "end_ms": float(self.time[end]),
+                        "end_ms": float(self.time[end - 1]),
                         "duration_ms": duration_ms,
-                        "peak_proxy": float(np.max(metabolic_proxy[start:end])),
+                        "peak_proxy": float(np.max(signal[start:end])),
                         "integrated_proxy": float(
-                            trapezoid(metabolic_proxy[start:end], self.time[start:end])
+                            trapezoid(signal[start:end], self.time[start:end])
                         ),
                     }
                 )

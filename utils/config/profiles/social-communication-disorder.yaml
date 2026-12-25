@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:18:08.550251'
 dependencies: []
-description: Defined by low exteroceptive precision for social-contextual cues like irony.
+description: 'Defined by low exteroceptive precision for social-contextual cues like irony. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: social-communication-disorder
 parameters:
   model:
-    alpha: 4.0
-    gamma_A: 0.10
-    gamma_M: -0.4
-    tau_S: 0.4
-    tau_theta: 20.0
-    theta_0: 0.6
+    alpha: 2.87
+    gamma_A: 0.003
+    gamma_M: -0.013
+    tau_S: 0.3
+    tau_theta: 15.45
+    theta_0: 0.58
 tags:
 - social
 - pragmatics

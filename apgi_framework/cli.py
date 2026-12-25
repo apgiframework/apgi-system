@@ -56,12 +56,12 @@ def validate_participants_range(value: str) -> int:
 
 
 def validate_threshold_range(value: str) -> float:
-    """Validate threshold argument is within documented range (0.5-10.0)."""
+    """Validate threshold argument is within documented range (0.01-10.0)."""
     try:
         fvalue = float(value)
-        if not 0.5 <= fvalue <= 10.0:
+        if not 0.01 <= fvalue <= 10.0:
             raise argparse.ArgumentTypeError(
-                f"Threshold must be between 0.5 and 10.0, got {fvalue}"
+                f"Threshold must be between 0.01 and 10.0, got {fvalue}"
             )
         return fvalue
     except ValueError:
@@ -576,7 +576,7 @@ Examples:
         param_parser.add_argument(
             "--threshold",
             type=validate_threshold_range,
-            help="Ignition threshold (range: 0.5-10.0)",
+            help="Ignition threshold in AU (range: 0.01-10.0, SSOT v1.2 band: 0.25-0.85)",
         )
         param_parser.add_argument(
             "--steepness",
@@ -768,8 +768,8 @@ Examples:
                 "extero_error": 1.2,
                 "intero_error": 0.8,
                 "somatic_gain": 1.3,
-                "threshold": 3.5,
-                "steepness": 2.0,
+                "threshold": 0.35,
+                "steepness": 5.0,
             },
             "experimental_config": {
                 "n_trials": 1000,

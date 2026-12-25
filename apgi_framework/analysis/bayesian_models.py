@@ -3,6 +3,9 @@
 This module implements the core Bayesian modeling infrastructure for joint
 parameter estimation of θ₀ (baseline ignition threshold), Πᵢ (interoceptive precision),
 and β (somatic bias) using Stan/PyMC3.
+
+The estimates are descriptive. A model here has not passed the APGI SSOT v1.2
+section 17 recovery gate, so its output is no basis for a participant-level claim.
 """
 
 import hashlib
@@ -16,6 +19,7 @@ import numpy as np
 # Import standardized logging and security
 from ..logging.standardized_logging import get_logger
 from ..security.secure_pickle import safe_pickle_dump, safe_pickle_load
+from ..ssot import core as ssot
 
 # Initialize logger
 logger = get_logger(__name__)
@@ -73,29 +77,37 @@ class ParameterEstimates:
 
 
 class SurpriseAccumulator:
-    """Implements surprise accumulation dynamics.
+    """Leaky accumulation of the centered APGI v1.2 drive.
 
-    Equation: dSₜ/dt = –Sₜ/τ + f(Πₑ·|εₑ|, β·Πᵢ·|εᵢ|)
+    Equation: dSₜ/dt = (Sᵢₙₛₜ – Sₜ)/τ, with
+    Sᵢₙₛₜ = Πₑ·(|zₑ| – m₀) + Πᵢ·exp(β·M̂)·(|zᵢ| – m₀) and m₀ = √(2/π)
+
+    S is signed. It is integrated with the exact exponential gain, not an Euler step.
 
     Where:
     - Sₜ: Surprise at time t
     - τ: Time constant for decay
     - Πₑ: Exteroceptive precision
-    - εₑ: Exteroceptive prediction error
+    - εₑ: Standardized exteroceptive prediction error (zₑ)
     - Πᵢ: Interoceptive precision
-    - εᵢ: Interoceptive prediction error
-    - β: Somatic bias (weighting of interoceptive vs exteroceptive)
+    - εᵢ: Standardized interoceptive prediction error (zᵢ)
+    - β: Somatic marker sensitivity
+    - M̂: Somatic marker estimate; 1 makes β the full log-gain on Πᵢ
     """
 
-    def __init__(self, tau: float = 1.0, dt: float = 0.001):
+    def __init__(
+        self, tau: float = ssot.CORE_DEFAULTS["tau_S"], dt: float = 0.001, m_hat: float = 1.0
+    ):
         """Initialize surprise accumulator.
 
         Args:
             tau: Time constant for surprise decay (seconds)
             dt: Time step for numerical integration (seconds)
+            m_hat: Somatic marker estimate
         """
         self.tau = tau
         self.dt = dt
+        self.m_hat = m_hat
         self.surprise = 0.0
         self.history: List[float] = []
 
@@ -107,7 +119,7 @@ class SurpriseAccumulator:
     def compute_weighted_prediction_error(
         self, pi_e: float, epsilon_e: float, pi_i: float, epsilon_i: float, beta: float
     ) -> float:
-        """Compute weighted prediction error: f(Πₑ·|εₑ|, β·Πᵢ·|εᵢ|).
+        """Compute the centered instantaneous drive Sᵢₙₛₜ.
 
         Args:
             pi_e: Exteroceptive precision
@@ -119,9 +131,8 @@ class SurpriseAccumulator:
         Returns:
             Weighted prediction error
         """
-        extero_term = pi_e * float(np.abs(epsilon_e))
-        intero_term = beta * pi_i * float(np.abs(epsilon_i))
-        return float(extero_term + intero_term)
+        gain = float(np.exp(beta * self.m_hat))
+        return float(pi_e * (abs(epsilon_e) - ssot.M0) + pi_i * gain * (abs(epsilon_i) - ssot.M0))
 
     def step(
         self, pi_e: float, epsilon_e: float, pi_i: float, epsilon_i: float, beta: float
@@ -140,12 +151,9 @@ class SurpriseAccumulator:
         """
         weighted_pe = self.compute_weighted_prediction_error(pi_e, epsilon_e, pi_i, epsilon_i, beta)
 
-        # Euler integration: dS/dt = -S/τ + f(...)
-        dS_dt = -self.surprise / self.tau + weighted_pe
-        self.surprise += dS_dt * self.dt
-
-        # Ensure non-negative surprise
-        self.surprise = max(0.0, self.surprise)
+        self.surprise = float(
+            ssot.leak_step(self.surprise, weighted_pe, ssot.leak_gain(self.dt, self.tau))
+        )
 
         self.history.append(self.surprise)
         return self.surprise
@@ -186,7 +194,9 @@ class SurpriseAccumulator:
 
 
 class IgnitionProbabilityCalculator:
-    """Calculates ignition probability from surprise and threshold.
+    """Calculates the ignition propensity from surprise and threshold.
+
+    Bₜ is a propensity. An event needs the hazard 1 - exp(-r_max·Bₜ·dt), see ssot.core.
 
     Equation: Bₜ = σ(α(Sₜ – θₜ))
 
@@ -198,7 +208,7 @@ class IgnitionProbabilityCalculator:
     - θₜ: Threshold at time t
     """
 
-    def __init__(self, alpha: float = 10.0):
+    def __init__(self, alpha: float = ssot.CORE_DEFAULTS["gamma_sig"]):
         """Initialize ignition probability calculator.
 
         Args:

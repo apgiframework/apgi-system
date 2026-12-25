@@ -19,10 +19,9 @@ import httpx
 from sqlalchemy import or_
 from sqlalchemy.orm import Session as DBSession
 
-from api.database.models import WebhookDelivery
-
 # Import circuit breaker utilities
-from utils.circuit_breaker_utils import CircuitBreakerException, circuit_breaker
+from apgi_framework.utils.circuit_breaker import CircuitBreakerException, circuit_breaker
+from api.database.models import WebhookDelivery
 
 logger = logging.getLogger(__name__)
 

@@ -1296,7 +1296,7 @@ class WellTrainedTaskChecker:
             cross_session_correlation,
             fatigue_resistance,
         ]
-        overall_score = np.mean(score_components)
+        overall_score = float(np.mean([float(score) for score in score_components]))
 
         # Generate recommendations
         recommendations = []

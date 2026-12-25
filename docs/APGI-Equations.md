@@ -1,5 +1,11 @@
 # APGI MATHEMATICAL FORMALIZATION
 
+> **LEGACY: not SSOT v1.2 conformant.** This document keeps the v1.1 equation set for
+> reference. Where it differs from APGI v1.2, it is superseded. The canonical equations, defaults
+> and units are in [the APGI v1.2 equation reference](technical/apgi-equation.md) and
+> `apgi_framework/ssot/core.py`; what this repository implements and tests is in
+> [the conformance record](SSOT-V1.2-CONFORMANCE.md).
+
 ## Complete Equations with Dimensional Corrections
 
 ## PART 1: FOUNDATIONAL CONCEPTS & DEFINITIONS

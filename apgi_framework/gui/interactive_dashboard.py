@@ -211,11 +211,6 @@ class InteractiveWebDashboard:
                                 f"Experiment {exp.get('id', 'unknown')} missing fields: {missing_fields}"
                             )
 
-                # If no experiments, provide sample data for demonstration
-                if not experiments:
-                    self.logger.info("No experiments found, providing sample data")
-                    experiments = self._get_sample_experiments()
-
                 assert jsonify is not None  # for mypy
                 return jsonify(
                     {
@@ -224,9 +219,7 @@ class InteractiveWebDashboard:
                         "timestamp": datetime.now().isoformat(),
                         "count": len(experiments),
                         "message": (
-                            "Sample data"
-                            if not self.experiment_monitor.get_all_experiments()
-                            else "Real data"
+                            "Recorded experiments" if experiments else "No experiments recorded"
                         ),
                     }
                 )
@@ -409,9 +402,6 @@ class InteractiveWebDashboard:
             # Send initial data
             try:
                 experiments = self.experiment_monitor.get_all_experiments()
-                if not experiments:
-                    self.logger.info("No experiments found, providing sample data for WebSocket")
-                    experiments = self._get_sample_experiments()
 
                 emit(  # type: ignore[misc]
                     "initial_data",
@@ -420,9 +410,7 @@ class InteractiveWebDashboard:
                         "config": self._get_config_summary(),
                         "timestamp": datetime.now().isoformat(),
                         "message": (
-                            "Sample data"
-                            if not self.experiment_monitor.get_all_experiments()
-                            else "Real data"
+                            "Recorded experiments" if experiments else "No experiments recorded"
                         ),
                     },
                 )
@@ -444,18 +432,11 @@ class InteractiveWebDashboard:
             """Handle manual update request."""
             try:
                 experiments = self.experiment_monitor.get_all_experiments()
-                if not experiments:
-                    self.logger.info("No experiments found, providing sample data for update")
-                    experiments = self._get_sample_experiments()
 
                 update_data = {
                     "experiments": experiments,
                     "timestamp": datetime.now().isoformat(),
-                    "message": (
-                        "Sample data"
-                        if not self.experiment_monitor.get_all_experiments()
-                        else "Real data"
-                    ),
+                    "message": "Recorded experiments" if experiments else "No experiments recorded",
                 }
                 emit("update", update_data)  # type: ignore[misc]
             except Exception as e:
@@ -552,70 +533,6 @@ class InteractiveWebDashboard:
         except Exception as e:
             self.logger.error(f"Error getting config summary: {e}")
             return {}
-
-    def _get_sample_experiments(self) -> Dict[str, Dict[str, Any]]:
-        """Get sample experiment data for demonstration purposes."""
-        return {
-            "sample_primary": {
-                "id": "sample_primary",
-                "metadata": {
-                    "name": "Primary Falsification Test",
-                    "description": "Sample primary falsification test",
-                    "total_trials": 1000,
-                    "test_type": "primary",
-                },
-                "start_time": datetime.now() - timedelta(hours=2),
-                "status": "completed",
-                "progress": 100.0,
-                "current_trial": 1000,
-                "total_trials": 1000,
-                "results": [
-                    {
-                        "trial": 1,
-                        "falsified": True,
-                        "confidence": 0.95,
-                        "response_time": 1.23,
-                    },
-                    {
-                        "trial": 2,
-                        "falsified": False,
-                        "confidence": 0.12,
-                        "response_time": 0.87,
-                    },
-                ],
-                "trials": [],
-                "last_update": datetime.now() - timedelta(hours=1),
-                "statistics": {
-                    "trials_per_second": 2.5,
-                    "estimated_completion": None,
-                    "falsifications_detected": 234,
-                    "success_rate": 76.6,
-                },
-            },
-            "sample_consciousness": {
-                "id": "sample_consciousness",
-                "metadata": {
-                    "name": "Consciousness Without Ignition Test",
-                    "description": "Sample consciousness test",
-                    "total_trials": 500,
-                    "test_type": "consciousness-without-ignition",
-                },
-                "start_time": datetime.now() - timedelta(minutes=30),
-                "status": "running",
-                "progress": 65.0,
-                "current_trial": 325,
-                "total_trials": 500,
-                "results": [],
-                "trials": [],
-                "last_update": datetime.now() - timedelta(minutes=5),
-                "statistics": {
-                    "trials_per_second": 1.8,
-                    "estimated_completion": datetime.now() + timedelta(minutes=97),
-                    "falsifications_detected": 87,
-                    "success_rate": 73.2,
-                },
-            },
-        }
 
     def get_dashboard_url(self) -> str:
         """Get dashboard URL."""

@@ -250,7 +250,7 @@ class ParameterPanel(BaseFrame):
             ("Timestep (ms)", "timestep_ms", 1.0, 0.1, 100.0),
             ("Learning Rate", "learning_rate", 0.1, 0.0, 1.0),
             ("Precision", "precision", 1.0, 0.01, 100.0),
-            ("Threshold", "threshold", 1.0, 0.1, 10.0),
+            ("Threshold (AU)", "threshold", 0.35, 0.01, 10.0),
             ("Duration (s)", "duration", 60, 1, 3600),
         ]
 

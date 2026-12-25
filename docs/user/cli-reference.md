@@ -449,12 +449,12 @@ __Required__: No
 Set ignition threshold value.
 
 ```bash
-python -m apgi_framework.cli set-params --threshold 3.0
+python -m apgi_framework.cli set-params --threshold 0.3
 ```
 
 __Type__: Float  
-__Range__: 0.5-10.0  
-__Default__: 3.5  
+__Range__: 0.25-0.85 AU  
+__Default__: 0.35  
 __Required__: No
 
 ### --steepness
@@ -466,8 +466,8 @@ python -m apgi_framework.cli set-params --steepness 2.5
 ```
 
 __Type__: Float  
-__Range__: 0.1-5.0  
-__Default__: 2.0  
+__Range__: 2.0-7.5  
+__Default__: 5.0  
 __Required__: No
 
 ### --somatic-gain
@@ -489,21 +489,21 @@ __Required__: No
 
 # Set single parameter
 
-python -m apgi_framework.cli set-params --threshold 3.0
+python -m apgi_framework.cli set-params --threshold 0.3
 
 # Set multiple parameters
 
 python -m apgi_framework.cli set-params \
     --extero-precision 2.5 \
     --intero-precision 2.0 \
-    --threshold 3.0
+    --threshold 0.3
 
 # Set all parameters
 
 python -m apgi_framework.cli set-params \
     --extero-precision 2.5 \
     --intero-precision 2.0 \
-    --threshold 3.0 \
+    --threshold 0.3 \
     --steepness 2.5 \
     --somatic-gain 1.5
 ```
@@ -544,9 +544,9 @@ __Interpretation__:
 
 Ignition threshold for conscious access.
 
-__Range__: 0.5 - 10.0  
-__Default__: 3.5  
-__Units__: Dimensionless (surprise units)
+__Range__: 0.25 - 0.85  
+__Default__: 0.35  
+__Units__: AU (the arbitrary unit of S and θ)
 
 __Interpretation__:
 
@@ -670,8 +670,8 @@ Configuration files use JSON format.
     "extero_error": 1.2,
     "intero_error": 0.8,
     "somatic_gain": 1.3,
-    "threshold": 3.5,
-    "steepness": 2.0
+    "threshold": 0.35,
+    "steepness": 5.0
   },
   "experimental_config": {
     "n_trials": 1000,
@@ -749,7 +749,7 @@ python -m apgi_framework.cli \
 
 # Test different threshold values
 
-for threshold in 2.0 2.5 3.0 3.5 4.0; do
+for threshold in 0.25 0.35 0.45 0.62 0.85; do
     python -m apgi_framework.cli set-params --threshold $threshold
     python -m apgi_framework.cli run-test primary \
         --trials 1000 \

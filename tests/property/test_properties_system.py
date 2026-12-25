@@ -22,7 +22,9 @@ from numpy.typing import NDArray
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from apgi_framework.config_validator import RETIRED_IGNITION_KEYS  # noqa: E402
 from apgi_framework.core.active_inference import HierarchicalGaussianFilter  # noqa
+from apgi_framework.ignition.threshold import IgnitionThreshold  # noqa: E402
 from apgi_framework.system import APGISystem  # noqa
 from apgi_framework.validation.input_validator import InputValidator, ValidationError  # noqa
 from tests.strategies import config_strategy, observation_strategy  # noqa
@@ -439,63 +441,24 @@ class TestConfigurationProperties:
             if os.path.exists(temp_config_path):
                 os.unlink(temp_config_path)
 
-    @given(
-        threshold_range_min=st.floats(min_value=0.5, max_value=2.0),
-        threshold_range_max=st.floats(min_value=3.0, max_value=10.0),
-    )
-    def test_property_parameter_range_consistency(
-        self,
-        threshold_range_min: float,
-        threshold_range_max: float,
-    ) -> None:
+    @given(theta0=st.floats(min_value=0.25, max_value=0.85))
+    def test_property_retired_threshold_range_is_reported_and_ignored(self, theta0: float) -> None:
         """
         **Feature: apgi-enhancement-maintenance, Property 33: Parameter validation and application**
 
-        For any config parameter range [min, max], the system should validate that
-        min < max and apply the range correctly.
+        SSOT v1.2 has no threshold clip. A leftover ``threshold_range`` must be reported,
+        and must not change the threshold.
 
         **Validates: Requirements 11.1**
         """
-        # Load base config
         config = load_config()
+        config["ignition"]["baseline_threshold"] = theta0
+        config["ignition"]["threshold_range"] = [1.0, 5.0]
 
-        # Set threshold range
-        config["ignition"]["threshold_range"] = [threshold_range_min, threshold_range_max]
-
-        # Write modified config to a temporary file
-        import os
-        import tempfile
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
-            yaml.dump(config, f)
-            temp_config_path = f.name
-
-        try:
-            # System should accept valid range
-            system = APGISystem(config_path=temp_config_path)
-
-            # Verify range was applied
-            assert hasattr(
-                system.ignition_threshold, "threshold_range"
-            ), "Ignition threshold should have threshold_range"
-
-            applied_range = system.ignition_threshold.threshold_range
-            assert (
-                applied_range[0] == threshold_range_min
-            ), f"Min threshold should be {threshold_range_min}, got {applied_range[0]}"
-            assert (
-                applied_range[1] == threshold_range_max
-            ), f"Max threshold should be {threshold_range_max}, got {applied_range[1]}"
-            assert (
-                applied_range[0] < applied_range[1]
-            ), f"Min threshold {applied_range[0]} should be less than max {applied_range[1]}"
-
-        except (TypeError, ValueError) as e:
-            pytest.fail(f"Valid range configuration was rejected: {e}")
-        finally:
-            # Clean up temporary file
-            if os.path.exists(temp_config_path):
-                os.unlink(temp_config_path)
+        assert "threshold_range" in RETIRED_IGNITION_KEYS
+        threshold = IgnitionThreshold(config)
+        assert not hasattr(threshold, "threshold_range")
+        assert np.all(threshold.current_threshold == theta0)
 
     @given(config_mod=config_strategy())
     def test_property_full_config_validation(self, config_mod: Dict[str, Any]) -> None:

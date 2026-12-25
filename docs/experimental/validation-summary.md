@@ -29,7 +29,7 @@ validator = get_validator()
 result = validator.validate_apgi_parameters(
     extero_precision=2.0,
     intero_precision=1.5,
-    threshold=3.5
+    threshold=0.35
 )
 
 if not result.is_valid:
@@ -185,7 +185,7 @@ python -m apgi_framework.validation.diagnostics_cli health-check --component pyt
 
 # Validate parameters
 
-python -m apgi_framework.validation.diagnostics_cli validate --params extero_precision=2.0 threshold=3.5
+python -m apgi_framework.validation.diagnostics_cli validate --params extero_precision=2.0 threshold=0.35
 
 # Get parameter info
 

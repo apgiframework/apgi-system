@@ -57,6 +57,8 @@ dependencies = [
     "orjson>=3.9.0",
     "statsmodels>=0.14.0",
     "h5py>=3.8.0",
+    "openpyxl>=3.1.0",
+    "packaging>=23.0",
 ]
 
 [project.urls]
@@ -101,7 +103,8 @@ api = [
     "python-dotenv>=1.0.0",
     "PyJWT>=2.8.0",
     "bcrypt>=4.1.0",
-    "cryptography>=41.0",
+    "cryptography>=42.0.0",
+    "RestrictedPython>=5.0",
     "redis>=5.0.1",
     "sqlalchemy[asyncio]>=2.0.30",
     "httpx>=0.27.0",
@@ -302,6 +305,7 @@ markers = [
     "device_mock: acquisition gate - drivers exercised against the simulated device",
     "offline_upload: acquisition gate - network loss and recovery during upload",
 ]
+asyncio_mode = "auto"
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::PendingDeprecationWarning",
@@ -452,8 +456,6 @@ paths_to_mutate = [
     "apgi_framework/core/active_inference.py",
     "apgi_framework/core/free_energy.py",
     "apgi_framework/core/vp15.py",
-    "apgi_framework/core/surprise_dynamics.py",
-    "apgi_framework/core/threshold_phenomenon.py",
     "apgi_framework/ignition/threshold.py",
     "apgi_framework/interoception/allostasis.py",
     "apgi_framework/adaptive/quest_plus_staircase.py",

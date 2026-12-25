@@ -920,9 +920,8 @@ class TestUserStatsOrdering:
         """
         Test role_counts ordering with mixed role assignments.
         """
-        from werkzeug.security import generate_password_hash
-
         from api.database.models import User
+        from api.services.auth_manager import AuthManager
 
         # Create users with roles in different order than expected
         test_users = [
@@ -938,7 +937,7 @@ class TestUserStatsOrdering:
                     user_id=f"test-user-{username}",
                     username=username,
                     email=f"{username}@test.com",
-                    password_hash=generate_password_hash("password123"),
+                    password_hash=AuthManager.hash_password("password123"),
                     roles=roles,
                     is_active=True,
                 )

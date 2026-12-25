@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T10:38:08.761703'
 dependencies: []
-description: Optimized for ADHD research
+description: 'Optimized for ADHD research. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: adhd
 parameters:
   model:
-    alpha: 8.0
-    gamma_A: 0.2
-    gamma_M: -0.2
-    tau_S: 0.7
-    tau_theta: 40.0
-    theta_0: 0.6
+    alpha: 4.03
+    gamma_A: 0.007
+    gamma_M: -0.007
+    tau_S: 0.4
+    tau_theta: 22.73
+    theta_0: 0.58
 tags:
 - adhd
 - attention

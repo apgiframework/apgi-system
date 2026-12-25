@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:08:19.440251'
 dependencies: []
-description: Drug cues hijack interoceptive signaling, creating pathologically high precision for substances.
+description: 'Drug cues hijack interoceptive signaling, creating pathologically high precision for substances. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: addiction
 parameters:
   model:
-    alpha: 13.0
-    gamma_A: 0.25
-    gamma_M: -0.1
-    tau_S: 0.2
-    tau_theta: 15.0
-    theta_0: 0.45
+    alpha: 5.47
+    gamma_A: 0.008
+    gamma_M: -0.003
+    tau_S: 0.23
+    tau_theta: 13.64
+    theta_0: 0.48
 tags:
 - addiction
 - craving

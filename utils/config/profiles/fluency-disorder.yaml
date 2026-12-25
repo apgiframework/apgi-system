@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:15:22.110251'
 dependencies: []
-description: High precision for speech errors combined with elevated thresholds for motor output.
+description: 'High precision for speech errors combined with elevated thresholds for motor output. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: fluency-disorder
 parameters:
   model:
-    alpha: 9.0
-    gamma_A: 0.15
-    gamma_M: -0.4
-    tau_S: 0.35
-    tau_theta: 25.0
-    theta_0: 0.75
+    alpha: 4.32
+    gamma_A: 0.005
+    gamma_M: -0.013
+    tau_S: 0.28
+    tau_theta: 17.27
+    theta_0: 0.68
 tags:
 - speech
 - stuttering

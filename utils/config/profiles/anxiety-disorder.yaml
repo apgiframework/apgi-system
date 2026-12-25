@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T10:38:08.760251'
 dependencies: []
-description: Optimized for anxiety disorder research
+description: 'Optimized for anxiety disorder research. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: anxiety-disorder
 parameters:
   model:
-    alpha: 12.0
-    gamma_A: 0.15
-    gamma_M: -0.4
-    tau_S: 0.3
-    tau_theta: 20.0
-    theta_0: 0.4
+    alpha: 5.18
+    gamma_A: 0.005
+    gamma_M: -0.013
+    tau_S: 0.27
+    tau_theta: 15.45
+    theta_0: 0.45
 tags:
 - anxiety
 - clinical

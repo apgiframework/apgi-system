@@ -101,7 +101,7 @@ def demo_calibrated_vml():
         f"  Dynamic (c_1): {ignition_cost['atp_dynamic']:.2e} ({ignition_cost['dynamic_fraction']:.1%})"
     )
     print(f"  Static (c_2):  {ignition_cost['atp_static']:.2e}")
-    print(f"  κ (Landauer):  {ignition_cost['kappa_landauer']:.2e}")
+    print(f"  κ (ATP/bit):   {ignition_cost['kappa_atp_per_bit']:.2e}")
     print(f"  Bits:          {ignition_cost['bits_broadcast']:.1f}")
     print(f"  Source:        {ignition_cost['calibration_source']}")
 

@@ -4,13 +4,16 @@ Health Check Routes
 Endpoints for API health monitoring.
 """
 
+import logging
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from api.services.authorization import Role, TokenPayload, get_current_user, has_any_role
+from api.services.authorization import Role, TokenPayload, get_optional_user, has_any_role
 from api.services.health_check import HealthCheckService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["Health"])
 
@@ -31,7 +34,7 @@ def init_health_routes(redis_client: Any) -> None:
 
 @router.get("/health")
 async def health_check(
-    current_user: Optional[TokenPayload] = Depends(get_current_user),
+    current_user: Optional[TokenPayload] = Depends(get_optional_user),
 ) -> JSONResponse:
     """
     Health check endpoint with varying detail levels.
@@ -108,15 +111,16 @@ async def readiness_probe() -> JSONResponse:
         )
 
     try:
-        health_status = await health_service.perform_health_check()
-        if health_status.get("status") == "healthy":
-            return JSONResponse(status_code=200, content={"status": "ready"})
+        # Anyone can call this, so it names the failed part and not the error
+        components = await health_service.check_readiness()
+        ready = all(state == "healthy" for state in components.values())
         return JSONResponse(
-            status_code=503,
-            content={"status": "not_ready", "details": health_status},
+            status_code=200 if ready else 503,
+            content={"status": "ready" if ready else "not_ready", "components": components},
         )
-    except Exception as exc:
+    except Exception:
+        logger.exception("Readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "reason": str(exc)},
+            content={"status": "not_ready", "reason": "Readiness check failed"},
         )

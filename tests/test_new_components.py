@@ -569,7 +569,7 @@ class TestThresholdDetectionParadigm:
 
     def test_threshold_estimation(self):
         """Test complete threshold estimation process."""
-        system = ThresholdDetectionSystem()
+        system = ThresholdDetectionSystem(random_seed=1)
 
         # Run threshold estimation
         estimate = system.run_threshold_estimation(

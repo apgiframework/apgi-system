@@ -100,6 +100,7 @@ class TestBackupManager:
             (test_dir / "config").mkdir()
             (test_dir / "data").mkdir()
             (test_dir / "logs").mkdir()
+            (test_dir / "config" / "a.json").write_text("{}")
 
             # Create backup manager
             backup_dir = Path(temp_dir) / "backups"

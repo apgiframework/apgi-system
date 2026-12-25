@@ -70,7 +70,7 @@ class DataExportService:
 
         # Get complete state with history
         state = await sim_session.get_state()
-        history = state.get("history", {})
+        history = self._history_lists(state)
 
         # Filter by time range
         filtered_history = self._filter_history_by_time(history, start_time, end_time)
@@ -120,7 +120,7 @@ class DataExportService:
 
         # Get complete state with history
         state = await sim_session.get_state()
-        history = state.get("history", {})
+        history = self._history_lists(state)
 
         # Filter by time range
         filtered_history = self._filter_history_by_time(history, start_time, end_time)
@@ -204,7 +204,7 @@ class DataExportService:
 
         # Get complete state with history
         state = await sim_session.get_state()
-        history = state.get("history", {})
+        history = self._history_lists(state)
 
         # Extract time information
         times = history.get("time", [])
@@ -258,18 +258,23 @@ class DataExportService:
 
         # Get complete state with history
         state = await sim_session.get_state()
-        history = state.get("history", {})
+        history = self._history_lists(state)
 
         if event_type == "ignition":
             return self._analyze_ignition_events(session_id, history)
         else:
             raise ValueError(f"Unsupported event type: {event_type}")
 
+    @staticmethod
+    def _history_lists(state: Dict[str, Any]) -> Dict[str, List[Any]]:
+        """The history as plain lists. The live system keeps bounded deques."""
+        return {name: list(values) for name, values in state.get("history", {}).items()}
+
     def _filter_history_by_time(
         self, history: Dict[str, List[Any]], start_time: Optional[float], end_time: Optional[float]
     ) -> Dict[str, List[Any]]:
         """Filter history data by time range."""
-        if not start_time and not end_time:
+        if start_time is None and end_time is None:
             return history
 
         times = history.get("time", [])
@@ -281,7 +286,7 @@ class DataExportService:
         end_idx = len(times)
 
         if start_time is not None:
-            start_idx = next((i for i, t in enumerate(times) if t >= start_time), 0)
+            start_idx = next((i for i, t in enumerate(times) if t >= start_time), len(times))
 
         if end_time is not None:
             end_idx = next((i for i, t in enumerate(times) if t > end_time), len(times))

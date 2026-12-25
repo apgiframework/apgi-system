@@ -9,6 +9,9 @@ This module provides tools for:
 
 from typing import Any, Dict, List, Optional
 
+import numpy as np
+from scipy import stats
+
 from .disorder_classification import (
     ClassificationResult,
     DisorderClassification,
@@ -87,35 +90,50 @@ class InterventionTracker:
 
 
 class OutcomeAnalyzer:
-    """Mock outcome analyzer for testing purposes."""
+    """Pre/post comparison of measured outcome scores.
+
+    One pair of scores gives a change score only. An effect size and a p-value need the
+    paired scores of several people (``baseline_scores`` and ``post_treatment_scores``).
+    """
 
     def __init__(self) -> None:
         self.outcomes: Dict[str, Dict[str, Any]] = {}
 
     def analyze_outcomes(self, outcome_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Analyze treatment outcomes."""
-        analysis_id = f"analysis_{hash(str(outcome_data)) % 10000:04d}"
+        """Change score, plus paired statistics when at least three pairs are supplied."""
+        before = np.atleast_1d(
+            np.asarray(
+                outcome_data.get("baseline_scores", outcome_data.get("baseline_score")), float
+            )
+        )
+        after = np.atleast_1d(
+            np.asarray(
+                outcome_data.get("post_treatment_scores", outcome_data.get("post_treatment_score")),
+                float,
+            )
+        )
+        if before.shape != after.shape or not (
+            np.isfinite(before).all() and np.isfinite(after).all()
+        ):
+            raise ValueError("Measured baseline and post-treatment scores are both required")
 
-        # Mock analysis logic
-        baseline_score = outcome_data.get("baseline_score", 50)
-        post_treatment_score = outcome_data.get("post_treatment_score", 70)
-        improvement = post_treatment_score - baseline_score
+        change = after - before
+        effect_size: Optional[float] = None
+        p_value: Optional[float] = None
+        if change.size >= 3 and change.std(ddof=1) > 0:
+            effect_size = float(change.mean() / change.std(ddof=1))
+            p_value = float(stats.ttest_rel(after, before).pvalue)
 
-        # Determine significance based on improvement
-        significant_improvement = improvement > 15
-        effect_size = "small" if improvement <= 10 else "medium" if improvement <= 20 else "large"
-        clinical_significance = 0.05 if significant_improvement else 0.15
-
+        analysis_id = f"analysis_{len(self.outcomes):04d}"
         result = {
             "analysis_id": analysis_id,
-            "significant_improvement": significant_improvement,
-            "effect_size": effect_size,
-            "clinical_significance": clinical_significance,
-            "improvement_score": improvement,
-            "baseline_score": baseline_score,
-            "post_treatment_score": post_treatment_score,
+            "n": int(change.size),
+            "improvement_score": float(change.mean()),
+            "baseline_score": float(before.mean()),
+            "post_treatment_score": float(after.mean()),
+            "effect_size_dz": effect_size,
+            "p_value": p_value,
         }
-
         self.outcomes[analysis_id] = result
         return result
 

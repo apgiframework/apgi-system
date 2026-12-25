@@ -5,9 +5,10 @@ Validates API responses against OpenAPI schemas to ensure contract compliance.
 Logs validation failures for monitoring and debugging.
 """
 
+import gzip
 import json
 from datetime import datetime
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -128,6 +129,10 @@ class ResponseSchemaValidationMiddleware(BaseHTTPMiddleware):
                     method=method,
                     status_code=response.status_code,
                 )
+                return
+
+            # Exports and metrics are not JSON, and the schema says nothing about them
+            if not response.headers.get("content-type", "").startswith("application/json"):
                 return
 
             # Get response body
@@ -290,11 +295,23 @@ class ResponseSchemaValidationMiddleware(BaseHTTPMiddleware):
         Returns:
             Response body as string or None
         """
-        # Check if response has body
-        if not hasattr(response, "body"):
-            return None
+        if hasattr(response, "body_iterator"):
+            # call_next always returns a streaming response. Read it, then put it back.
+            chunks = [
+                chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8")
+                async for chunk in response.body_iterator
+            ]
 
-        body = response.body
+            async def replay() -> AsyncIterator[bytes]:
+                for chunk in chunks:
+                    yield chunk
+
+            response.body_iterator = replay()
+            body: Any = b"".join(chunks)
+            if response.headers.get("content-encoding") == "gzip":
+                body = gzip.decompress(body)
+        else:
+            body = getattr(response, "body", None)
 
         if body is None or len(body) == 0:
             return None

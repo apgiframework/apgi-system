@@ -67,9 +67,7 @@ class MemoryMonitor:
         self.alert_callbacks: List[Callable[[PerformanceAlert], None]] = []
         self._lock = threading.Lock()
 
-        # Enable tracemalloc for detailed memory tracking
-        if not tracemalloc.is_tracing():
-            tracemalloc.start()
+        self._started_tracing = False
 
     def start_monitoring(self) -> None:
         """Start memory monitoring."""
@@ -77,6 +75,10 @@ class MemoryMonitor:
             return
 
         self.monitoring = True
+        # Tracing slows the whole process, so it runs only while the monitor does
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+            self._started_tracing = True
         self.monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self.monitor_thread.start()
         logger.info("Memory monitoring started")
@@ -86,6 +88,9 @@ class MemoryMonitor:
         self.monitoring = False
         if self.monitor_thread:
             self.monitor_thread.join(timeout=2.0)
+        if self._started_tracing:
+            tracemalloc.stop()
+            self._started_tracing = False
         logger.info("Memory monitoring stopped")
 
     def get_current_stats(self) -> MemoryStats:
@@ -101,7 +106,10 @@ class MemoryMonitor:
         # Get tracemalloc snapshot if available
         snapshot = None
         if tracemalloc.is_tracing():
-            snapshot = tracemalloc.take_snapshot()
+            try:
+                snapshot = tracemalloc.take_snapshot()
+            except RuntimeError:  # tracing was stopped in between
+                snapshot = None
 
         return MemoryStats(
             current_memory_mb=memory_info.rss / 1024 / 1024,
@@ -675,7 +683,8 @@ class MemoryEfficientTestRunner(BatchTestRunner):
 @contextmanager
 def memory_profiling_context(operation_name: str) -> Any:
     """Context manager for memory profiling."""
-    if not tracemalloc.is_tracing():
+    started_tracing = not tracemalloc.is_tracing()
+    if started_tracing:
         tracemalloc.start()
 
     # Take initial snapshot
@@ -688,6 +697,8 @@ def memory_profiling_context(operation_name: str) -> Any:
         # Take final snapshot
         snapshot2 = tracemalloc.take_snapshot()
         end_time = time.time()
+        if started_tracing:
+            tracemalloc.stop()
 
         # Compare snapshots
         top_stats = snapshot2.compare_to(snapshot1, "lineno")

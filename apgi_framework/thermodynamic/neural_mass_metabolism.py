@@ -3,8 +3,7 @@
 This module implements a biophysically-inspired metabolic estimation system using
 Neural Mass Models (NMMs) to compute ATP consumption during Global Ignition events.
 
-The Virtual Metabolic Layer addresses the limitation of order-of-magnitude κ estimates
-by providing a mechanistic calculation based on:
+The layer builds an ATP estimate for each modelled ignition from:
 1. Neural population dynamics (Jansen-Rit inspired neural mass model)
 2. Glutamate recycling costs (excitatory neurotransmission)
 3. Ion pumping costs (Na+/K+-ATPase, Ca2+-ATPase)
@@ -17,7 +16,9 @@ ATP_flux = ATP_glutamate + ATP_ion_pumping + ATP_baseline
 where:
 - ATP_glutamate ≈ N_synapses × f_firing × Q_glutamate (ATP per vesicle cycle)
 - ATP_ion_pumping = ATP_NaK + ATP_Ca (restoration of ion gradients)
-- κ = ATP_flux / (information_bits × kT × ln(2))
+- κ = ATP_total / information_bits (ATP per bit; uncalibrated model estimate)
+- R_L = ATP_total × ΔG_ATP / (information_bits × kT ln 2) (erasure ratio, a check that
+  the estimate respects the Landauer bound; not κ)
 
 References:
 ----------
@@ -31,6 +32,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import numpy as np
+
+from ..ssot import core as ssot
 
 
 @dataclass
@@ -326,7 +329,7 @@ class ATPFluxCalculator:
     The calculator produces:
     1. Instantaneous ATP flux (ATP/s)
     2. Cumulative ATP consumption for an ignition event
-    3. Information-to-energy efficiency (κ value)
+    3. ATP per bit (κ) and the Landauer erasure ratio (R_L)
 
     Key Calculations:
     ----------------
@@ -338,7 +341,7 @@ class ATPFluxCalculator:
 
     ATP_baseline = N_neurons × resting_rate
 
-    κ = ATP_total / (bits_processed × kT × ln(2))
+    κ = ATP_total / bits_processed
     """
 
     def __init__(
@@ -351,8 +354,7 @@ class ATPFluxCalculator:
         self.neural_params = neural_params or NeuralMassParameters()
 
         # Physical constants
-        self.k_boltzmann_J_per_K = 1.380649e-23  # Boltzmann constant (J/K)
-        self.temp_kelvin = 310.15  # Body temperature (~37°C)
+        self.temp_kelvin = ssot.T_ENV
 
         # Tracking
         self.total_atp_consumed: float = 0.0
@@ -459,46 +461,25 @@ class ATPFluxCalculator:
         # Q10 ≈ 2.3 means rate doubles every 10°C
         return 1.0  # At 37°C reference
 
-    def compute_kappa(
-        self,
-        atp_total: float,
-        bits_processed: float,
-        consider_landauer: bool = True,
-    ) -> float:
-        """Compute the κ (kappa) value: metabolic cost per bit of information.
+    @staticmethod
+    def compute_kappa(atp_total: float, bits_processed: float) -> float:
+        """Return kappa = ATP_total / bits, in ATP per bit (SSOT v1.2 EQ-KAPPA-1).
 
-        κ = ATP_total / (bits × kT × ln(2))
-
-        This represents the thermodynamic efficiency of information processing.
-        The Landauer limit (kT ln 2) is the theoretical minimum energy per bit.
-
-        Args:
-            atp_total: Total ATP molecules consumed
-            bits_processed: Information content in bits
-            consider_landauer: If True, normalize by Landauer limit
-
-        Returns:
-            κ value (dimensionless if normalized by Landauer, ATP/bit otherwise)
+        The value rests on this module's modelled ATP budget and its assumed information
+        content. It is a model estimate, not a calibration: SSOT v1.2 gives kappa no value.
         """
         if bits_processed <= 0:
             return float("inf")
+        return float(atp_total / bits_processed)
 
-        atp_per_bit = atp_total / bits_processed
+    def compute_erasure_ratio(self, atp_total: float, bits_erased: float) -> float:
+        """Return R_L = E / (bits k_B T ln 2), a dimensionless consistency check.
 
-        if consider_landauer:
-            # Landauer limit: E_min = kT ln(2) ≈ 0.018 eV at 37°C
-            # ATP hydrolysis: ~20 kJ/mol = ~0.32 eV per ATP
-            energy_per_atp_joules = 20_000 / 6.022e23  # ~3.3e-20 J per ATP
-            energy_per_bit_landauer = self.k_boltzmann_J_per_K * self.temp_kelvin * np.log(2)
-
-            # Energy consumed in Joules
-            energy_consumed = atp_total * energy_per_atp_joules
-
-            # κ = E_consumed / E_landauer
-            kappa = energy_consumed / (bits_processed * energy_per_bit_landauer)
-            return float(kappa)
-
-        return float(atp_per_bit)
+        R_L must be at least 1. It is not kappa and must not be reported as kappa.
+        """
+        if bits_erased <= 0:
+            return float("inf")
+        return ssot.erasure_ratio(atp_total * ssot.DG_ATP, bits_erased, self.temp_kelvin)
 
     def compute_ignition_cost(
         self,
@@ -572,7 +553,7 @@ class ATPFluxCalculator:
         bits_broadcast = workspace_dimensionality * broadcast_amplitude
 
         # Compute κ for this ignition event
-        kappa = self.compute_kappa(atp_total, bits_broadcast, consider_landauer=True)
+        kappa = self.compute_kappa(atp_total, bits_broadcast)
 
         return {
             "atp_total": float(atp_total),
@@ -584,8 +565,8 @@ class ATPFluxCalculator:
             "workspace_neurons": int(workspace_size_neurons),
             "vesicles_released": float(total_vesicles),
             "bits_broadcast": float(bits_broadcast),
-            "kappa_landauer": float(kappa),
-            "atp_per_bit": float(atp_total / bits_broadcast) if bits_broadcast > 0 else 0.0,
+            "kappa_atp_per_bit": kappa,
+            "erasure_ratio": self.compute_erasure_ratio(atp_total, bits_broadcast),
         }
 
     def get_summary_stats(self) -> Dict[str, float]:
@@ -616,8 +597,8 @@ class VirtualMetabolicLayer:
     2. ATP Flux Calculator for metabolic cost estimation
     3. Integration with APGI ignition system for dynamic κ value generation
 
-    The layer provides accurate metabolic cost estimates for ignition events,
-    replacing order-of-magnitude approximations with biophysically-grounded calculations.
+    Its κ values are model estimates in ATP per bit. They are not calibrated measurements
+    and never feed the ignition gate.
 
     Usage:
         layer = VirtualMetabolicLayer()
@@ -627,7 +608,7 @@ class VirtualMetabolicLayer:
             threshold=2.0,
             workspace_content=np.random.randn(256)
         )
-        kappa = ignition_cost["kappa_landauer"]
+        kappa = ignition_cost["kappa_atp_per_bit"]
     """
 
     def __init__(
@@ -727,7 +708,7 @@ class VirtualMetabolicLayer:
         """Compute the metabolic cost of a Global Ignition event.
 
         This method provides the key functionality for dynamic κ estimation.
-        It calculates the ATP cost and computes κ based on the Landauer limit.
+        It calculates the ATP cost, κ in ATP per bit, and the erasure ratio R_L.
 
         Args:
             ignition_signal: Accumulated surprise signal S_t
@@ -765,10 +746,12 @@ class VirtualMetabolicLayer:
         kappa = self.atp_calculator.compute_kappa(
             atp_total=ignition_cost["atp_total"],
             bits_processed=bits_content,
-            consider_landauer=True,
         )
 
-        ignition_cost["kappa_landauer"] = kappa
+        ignition_cost["kappa_atp_per_bit"] = kappa
+        ignition_cost["erasure_ratio"] = self.atp_calculator.compute_erasure_ratio(
+            ignition_cost["atp_total"], bits_content
+        )
         ignition_cost["signal_excess"] = signal_excess
         ignition_cost["broadcast_amplitude"] = broadcast_amplitude
         ignition_cost["threshold"] = threshold
@@ -783,18 +766,17 @@ class VirtualMetabolicLayer:
 
         return ignition_cost
 
-    def get_dynamic_kappa(self, use_recent_average: bool = True) -> float:
+    def get_dynamic_kappa(self, use_recent_average: bool = True) -> Optional[float]:
         """Get the current κ value for metabolic cost calculations.
 
         Args:
             use_recent_average: If True, return average of recent κ values
 
         Returns:
-            Current κ value (ATP cost normalized by Landauer limit)
+            κ in ATP per bit, or None before the first modelled ignition
         """
         if not self.kappa_history:
-            # Default value if no ignition events yet
-            return 1.0e6  # ~1 million times Landauer limit (typical biological estimate)
+            return None
 
         if use_recent_average and len(self.kappa_history) >= 5:
             # Use recent average for stability
@@ -811,7 +793,9 @@ class VirtualMetabolicLayer:
             "accumulated_atp": self.accumulated_atp,
             "ignition_event_count": self.ignition_event_count,
             "current_kappa": self.get_dynamic_kappa(),
-            "kappa_history_mean": float(np.mean(self.kappa_history)) if self.kappa_history else 0.0,
+            "kappa_history_mean": (
+                float(np.mean(self.kappa_history)) if self.kappa_history else None
+            ),
             "atp_stats": atp_stats,
             "recent_firing_rates": avg_firing,
         }
@@ -847,7 +831,7 @@ def estimate_kappa_for_ignition(
         workspace_size_neurons: Size of the broadcasting workspace
 
     Returns:
-        Estimated κ value (ATP cost relative to Landauer limit)
+        Estimated κ in ATP per bit (uncalibrated)
     """
     layer = VirtualMetabolicLayer()
 
@@ -862,4 +846,4 @@ def estimate_kappa_for_ignition(
         ignition_duration_ms=ignition_duration_ms,
     )
 
-    return float(cost["kappa_landauer"])
+    return float(cost["kappa_atp_per_bit"])

@@ -43,10 +43,12 @@ class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
         Returns:
             Response: Either a redirect response or the original response
         """
-        if self.https_enabled and request.url.scheme == "http":
-            # Redirect to HTTPS
+        # Docker and Kubernetes probe the container directly, over plain HTTP
+        is_probe = request.url.path.startswith("/v1/health")
+        if self.https_enabled and request.url.scheme == "http" and not is_probe:
+            # 308 keeps the method and body; a 301 would turn a POST into a GET
             https_url = request.url.replace(scheme="https")
-            return RedirectResponse(https_url, status_code=301)
+            return RedirectResponse(https_url, status_code=308)
 
         # Continue with the request
         return await call_next(request)

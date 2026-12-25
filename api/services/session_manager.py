@@ -17,19 +17,17 @@ from typing import Any, Dict, Optional, Tuple
 
 import redis.asyncio as redis
 from sqlalchemy import select
-from sqlalchemy.orm import Session as SessionLocal
 
+from apgi_framework.platform_utils import find_shipped_config
 from apgi_framework.system import APGISystem
+
+# Import circuit breaker utilities
+from apgi_framework.utils.circuit_breaker import CircuitBreakerException, circuit_breaker
+from api.database.connection import SessionLocal
 from api.database.models import Session as SessionModel
 from api.database.models import SessionState
 from api.exceptions import ServiceUnavailableError, SessionNotFoundError
 from api.models.schemas import SessionCreateRequest
-
-# Import circuit breaker utilities
-from utils.circuit_breaker_utils import CircuitBreakerException, circuit_breaker
-
-# from sqlalchemy.orm import Session
-
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +97,9 @@ class SimulationSession:
 
         # Initialize APGI system
         config_path = config.get("config_path")
-        self.apgi_simulation = APGISystem(config_path=config_path)
+        self.apgi_simulation = APGISystem(
+            config_path=str(find_shipped_config(config_path)) if config_path else None
+        )
 
         # Apply custom config overrides if provided
         if "custom_config" in config and config["custom_config"]:
@@ -108,9 +108,6 @@ class SimulationSession:
         # Simulation control
         self.is_running = False
         self.is_paused = False
-
-        # Store state snapshot for pause/resume
-        self._paused_state: Optional[Dict[str, Any]] = None
 
         logger.info(f"SimulationSession {session_id} initialized")
 
@@ -141,12 +138,8 @@ class SimulationSession:
             if self.state == SessionLifecycleState.RUNNING:
                 raise ValueError(f"Session {self.session_id} is already running")
 
-            if self.state == SessionLifecycleState.PAUSED:
-                # Resume from paused state
-                if self._paused_state:
-                    self._restore_state(self._paused_state)
-                    self._paused_state = None
-
+            # A paused session keeps its live system, and step() refuses to run
+            # until it is started again, so resuming needs no state restored.
             self.is_running = True
             self.is_paused = False
             self.state = SessionLifecycleState.RUNNING
@@ -170,9 +163,6 @@ class SimulationSession:
         async with self.lock:
             if self.state != SessionLifecycleState.RUNNING:
                 raise ValueError(f"Session {self.session_id} is not running")
-
-            # Capture current state
-            self._paused_state = self._capture_state()
 
             self.is_running = False
             self.is_paused = True
@@ -218,9 +208,6 @@ class SimulationSession:
         async with self.lock:
             # Reset APGI system
             self.apgi_simulation.reset()
-
-            # Clear paused state
-            self._paused_state = None
 
             # Reset control flags
             self.is_running = False
@@ -279,89 +266,6 @@ class SimulationSession:
             }
 
             return state  # type: ignore
-
-    def _capture_state(self) -> Dict[str, Any]:
-        """Capture complete system state for pause/resume."""
-        return self.apgi_simulation.get_state()  # type: ignore
-
-    def _restore_state(self, state: Dict[str, Any]) -> None:
-        """Restore system state from snapshot."""
-        # Restore basic system state
-        self.apgi_simulation.time = state.get("time", 0.0)
-        self.apgi_simulation.history = state.get("history", {})
-
-        # Restore core subsystems
-        if "core" in state:
-            core_state = state["core"]
-            if "precision" in core_state:
-                self.apgi_simulation.precision.__dict__.update(core_state["precision"])
-            if "active_inference" in core_state:
-                ai_state = core_state["active_inference"]
-                self.apgi_simulation.active_inference.time = ai_state.get("time", 0.0)
-                # Restore beliefs if present
-                if "beliefs" in ai_state:
-                    for i, belief_data in enumerate(ai_state["beliefs"]):
-                        if i < len(self.apgi_simulation.active_inference.filter.beliefs):
-                            belief = self.apgi_simulation.active_inference.filter.beliefs[i]
-                            belief.mean = belief_data.get("mean", belief.mean)
-                            belief.covariance = belief_data.get("covariance", belief.covariance)
-                            belief.precision = belief_data.get("precision", belief.precision)
-                            belief.prediction = belief_data.get("prediction", belief.prediction)
-                            belief.prediction_error = belief_data.get(
-                                "prediction_error", belief.prediction_error
-                            )
-
-        # Restore ignition subsystem
-        if "ignition" in state:
-            ignition_state = state["ignition"]
-            if "threshold_stats" in ignition_state:
-                self.apgi_simulation.ignition_threshold.__dict__.update(
-                    ignition_state["threshold_stats"]
-                )
-
-        # Restore interoception subsystems
-        if "interoception" in state:
-            intero_state = state["interoception"]
-            if "body_state" in intero_state:
-                self.apgi_simulation.body_model.__dict__.update(intero_state["body_state"])
-            if "allostatic_load" in intero_state:
-                self.apgi_simulation.allostasis.__dict__.update(
-                    {"allostatic_load": intero_state["allostatic_load"]}
-                )
-            if "somatic_markers" in intero_state:
-                self.apgi_simulation.somatic_markers.__dict__.update(
-                    intero_state["somatic_markers"]
-                )
-
-        # Restore self-model subsystems
-        if "self_model" in state:
-            self_state = state["self_model"]
-            if "minimal_self" in self_state:
-                self.apgi_simulation.minimal_self.__dict__.update(self_state["minimal_self"])
-            if "narrative_self" in self_state:
-                self.apgi_simulation.narrative_self.__dict__.update(self_state["narrative_self"])
-            if "coherence" in self_state:
-                self.apgi_simulation.coherence.__dict__.update(self_state["coherence"])
-
-        # Restore thermodynamic subsystems
-        if "thermodynamic" in state:
-            thermo_state = state["thermodynamic"]
-            if "metabolic_reserves" in thermo_state:
-                self.apgi_simulation.metabolism.__dict__.update(
-                    {"current_reserves": thermo_state["metabolic_reserves"]}
-                )
-            if "entropy_stats" in thermo_state:
-                self.apgi_simulation.entropy.__dict__.update(thermo_state["entropy_stats"])
-
-        # Restore neural subsystems
-        if "neural" in state:
-            neural_state = state["neural"]
-            if "oscillations" in neural_state:
-                self.apgi_simulation.oscillations.__dict__.update(neural_state["oscillations"])
-            if "networks" in neural_state:
-                self.apgi_simulation.networks.__dict__.update(neural_state["networks"])
-
-        logger.info(f"Session {self.session_id} state restored")
 
 
 class SessionManager:

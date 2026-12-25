@@ -1,4 +1,4 @@
-"""Protocol specification 1.1.0: loader fields, verdicts and release metadata."""
+"""Protocol specification 1.2.0: loader fields, verdicts and release metadata."""
 
 import re
 from pathlib import Path
@@ -22,11 +22,11 @@ from apgi_framework.config.protocol_spec import (
 ROOT = Path(__file__).resolve().parent.parent
 PROTOCOLS = ROOT / "apgi_framework" / "protocols"
 FRAMEWORK_PROTOCOLS = ROOT.parent / "apgi-framework" / "protocols"
-PINNED_HASHES = ROOT / "tests" / "data" / "protocols_1_1_0_sha256.json"
+PINNED_HASHES = ROOT / "tests" / "data" / "protocols_1_2_0_sha256.json"
 
 
 class TestSpecificationRelease:
-    def test_every_protocol_is_release_1_1_0(self):
+    def test_every_protocol_is_release_1_2_0(self):
         specs = load_all_protocols()
         assert sorted(specs) == [f"APGI-P0{n}" for n in range(8)]
         for spec in specs.values():
@@ -64,6 +64,20 @@ class TestSpecificationRelease:
         assert not spec.get_prediction("Pred 1.E").is_confirmatory
         assert spec.get_prediction("Pred 9.Z") is None
 
+    def test_amendment_2_predictions(self):
+        spec = load_protocol(1)
+        assert spec.get_prediction("Pred 1.G").severity == "A"
+        assert spec.get_prediction("Pred 1.E").severity == "B"
+        assert sum(len(s.sub_predictions) for s in load_all_protocols().values()) == 41
+
+    def test_bundle_never_claims_an_unrecorded_filing(self):
+        for spec in load_all_protocols().values():
+            amendment = spec.amendment
+            assert amendment["number"] == 2
+            filed = amendment["filing_status"] == "filed"
+            assert filed == bool(amendment["doi"])
+            assert spec.raw["readiness"]["registration_verified"] == filed
+
     def test_unknown_protocol(self):
         with pytest.raises(KeyError):
             load_protocol(9)
@@ -73,7 +87,7 @@ class TestSpecificationRelease:
             load_all_protocols(tmp_path / "absent")
 
     def test_bundle_matches_pinned_hashes(self):
-        """Always-on guard: the bundle must equal the recorded 1.1.0 bytes."""
+        """Always-on guard: the bundle must equal the recorded 1.2.0 bytes."""
         import hashlib
         import json
 
@@ -120,8 +134,8 @@ class TestVerdicts:
 
 
 class TestReleaseMetadata:
-    def test_version_is_1_1_0(self):
-        assert __version__ == "1.1.0"
+    def test_version_is_1_2_0(self):
+        assert __version__ == "1.2.0"
 
     def test_versions_agree(self):
         import runpy

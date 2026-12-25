@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T10:45:30.450251'
 dependencies: []
-description: Profiles reflect anhedonia via elevated ignition thresholds and blunted precision.
+description: 'Profiles reflect anhedonia via elevated ignition thresholds and blunted precision. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: major-depressive-disorder
 parameters:
   model:
-    alpha: 4.5
-    gamma_A: 0.05
-    gamma_M: -0.6
-    tau_S: 0.5
-    tau_theta: 30.0
-    theta_0: 0.85
+    alpha: 3.01
+    gamma_A: 0.002
+    gamma_M: -0.02
+    tau_S: 0.33
+    tau_theta: 19.09
+    theta_0: 0.75
 tags:
 - depression
 - anhedonia

@@ -9,6 +9,7 @@ from typing import Tuple
 
 import numpy as np
 
+from ..ssot import core as ssot
 from .precision_engine import PrecisionCalculator
 from .prediction_error_engine import PredictionErrorProcessor
 
@@ -26,6 +27,7 @@ class SomaticAgent:
         n_actions: int = 3,
         n_contexts: int = 2,
         precision: float = 1.0,
+        threshold: float = ssot.CORE_DEFAULTS["theta0"],
     ):
         """Initialize the SomaticAgent.
 
@@ -34,11 +36,13 @@ class SomaticAgent:
             n_actions: Number of possible actions
             n_contexts: Number of environmental contexts
             precision: Precision parameter for decision making
+            threshold: Ignition threshold theta_0 (AU)
         """
         self.n_states = n_states
         self.n_actions = n_actions
         self.n_contexts = n_contexts
         self.precision = precision
+        self.threshold = threshold
 
         # Initialize somatic markers (context x action matrix)
         self.somatic_markers = np.zeros((n_contexts, n_actions))
@@ -112,10 +116,8 @@ class SomaticAgent:
         # Calculate expected free energy
         G_modified, G_basic = self.expected_free_energy(beliefs, context)
 
-        # Determine if conscious processing based on surprise
-        # Higher surprise leads to conscious processing
-        consciousness_threshold = 1.5  # Threshold for conscious ignition
-        conscious = bool(surprise > consciousness_threshold)
+        # Deterministic ignition rule: strictly above threshold
+        conscious = bool(ssot.ignites(surprise, self.threshold))
 
         # Action selection: minimize expected free energy
         if conscious:
@@ -141,16 +143,16 @@ class PredictiveIgnitionNetwork:
         self,
         n_features: int = 10,
         n_global_units: int = 5,
-        threshold: float = 1.0,
-        alpha: float = 2.0,
+        threshold: float = ssot.CORE_DEFAULTS["theta0"],
+        alpha: float = ssot.CORE_DEFAULTS["gamma_sig"],
     ):
         """Initialize the PredictiveIgnitionNetwork.
 
         Args:
             n_features: Number of input features
             n_global_units: Number of global broadcasting units
-            threshold: Ignition threshold
-            alpha: Precision/weighting parameter
+            threshold: Ignition threshold theta_0 (AU)
+            alpha: Sigmoid gain gamma_sig
         """
         self.n_features = n_features
         self.n_global_units = n_global_units
@@ -193,16 +195,12 @@ class PredictiveIgnitionNetwork:
         errors = sensory_input - predictions
 
         # Weight errors by precision and somatic gain
-        weighted_errors = errors * self.precision * somatic_gain * self.alpha
+        weighted_errors = errors * self.precision * somatic_gain
 
-        # Calculate ignition probability based on error magnitude
-        error_magnitude = np.linalg.norm(weighted_errors)
-
-        # Sigmoid function for ignition probability
-        ignition_prob = 1.0 / (1.0 + np.exp(-self.alpha * (error_magnitude - self.threshold)))
-
-        # Determine if ignition occurs (ensure Python bool, not numpy bool)
-        ignited = bool(ignition_prob > 0.5)
+        # Centered excess, averaged over features. Inputs are taken as standardized.
+        signal = float(np.mean(self.precision * somatic_gain * ssot.excess(errors)))
+        ignition_prob = float(ssot.ignition_prob(self.alpha, signal, self.threshold))
+        ignited = bool(ssot.ignites(signal, self.threshold))
 
         if ignited:
             # Update global activation based on prediction errors

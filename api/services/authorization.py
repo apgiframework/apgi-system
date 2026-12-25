@@ -5,7 +5,7 @@ Role-Based Access Control (RBAC) for API endpoints.
 """
 
 from enum import Enum
-from typing import Any, Callable, Dict, List, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -204,6 +204,7 @@ def check_permission(
 
 # HTTP Bearer token security scheme
 security = HTTPBearer()
+optional_security = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
@@ -248,6 +249,19 @@ async def get_current_user(
             raise InvalidTokenError(
                 "Authentication failed. Please check your credentials and try again."
             )
+
+
+async def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
+    db: Session = Depends(get_db),
+) -> Optional[TokenPayload]:
+    """The current user, or ``None`` when the request carries no token.
+
+    A token that is present has to be valid.
+    """
+    if credentials is None:
+        return None
+    return await get_current_user(credentials, db)
 
 
 def require_permission(permission: Permission) -> Callable[[Any], Any]:

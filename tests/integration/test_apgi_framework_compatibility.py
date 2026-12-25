@@ -32,6 +32,7 @@ except ImportError as e:
     IMPORT_ERROR = str(e)
 
 # Import test enhancement components
+from apgi_framework.ssot import core
 from apgi_framework.testing.batch_runner import BatchTestRunner
 from apgi_framework.testing.error_handler import Context, ErrorHandler
 
@@ -569,10 +570,11 @@ class TestAPGIFrameworkIntegration:
         )
 
         assert isinstance(surprise, (float, np.floating))
-        assert surprise > 0  # Surprise should be positive
+        # Both errors lie below the expected noise magnitude, so the drive is negative.
+        assert surprise == pytest.approx(2.0 * (0.1 - core.M0) + 1.5 * (0.2 - core.M0))
 
         # Test ignition probability
-        ignition_prob = equation.calculate_ignition_probability(surprise, threshold=3.5)
+        ignition_prob = equation.calculate_ignition_probability(surprise, threshold=0.35)
 
         assert isinstance(ignition_prob, (float, np.floating))
         assert 0 <= ignition_prob <= 1  # Probability should be between 0 and 1

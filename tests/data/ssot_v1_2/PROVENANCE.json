@@ -1,0 +1,31 @@
+{
+  "file": "golden_vectors.json",
+  "sha256": "a1b12ce04ea7c8122987492ad1854b8d6a45ef4b7f7a777a16450bcccf310ecb",
+  "source_repository": "https://github.com/apgiframework/apgi-lean",
+  "source_path": "verification/python/golden_vectors.json",
+  "source_commit": "dd662cc5d7cbdb91909a54c8346617c157b3a978",
+  "source_file_modified_at_copy": false,
+  "generator": "apgi-lean verification/python/make_golden.py (mpmath, 50 significant digits)",
+  "tolerance": {
+    "rel": 1e-09,
+    "abs": 1e-12
+  },
+  "authority": "APGI SSOT v1.2 §24.1 (TC-18); registry apgi-lean specification 0.7.0",
+  "families_used_here": [
+    "ignition_prob",
+    "cusp_V",
+    "cusp_equilibria",
+    "landauer",
+    "euler_step",
+    "decay_step",
+    "hazard_prob",
+    "leak_step",
+    "ne_clamp",
+    "threshold_step",
+    "psi",
+    "prec_eff",
+    "ema_update",
+    "trajectory"
+  ],
+  "note": "Vendored verbatim. Do not edit; refresh by copying the file again and updating sha256 and source_commit. tests/unit/test_ssot_v1_2_conformance.py checks apgi_framework.ssot.core and IgnitionThreshold against it and verifies this sha256."
+}

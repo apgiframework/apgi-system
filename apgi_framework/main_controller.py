@@ -131,9 +131,11 @@ class MainApplicationController:
         )
 
         threshold_manager = ThresholdManager(
-            baseline_threshold=getattr(apgi_params, "baseline_threshold", 3.5),
-            min_threshold=getattr(apgi_params, "min_threshold", 0.5),
-            max_threshold=getattr(apgi_params, "max_threshold", 10.0),
+            baseline_threshold=getattr(
+                apgi_params, "baseline_threshold", getattr(apgi_params, "threshold", 0.35)
+            ),
+            min_threshold=getattr(apgi_params, "min_threshold", 0.0),
+            max_threshold=getattr(apgi_params, "max_threshold", float("inf")),
         )
 
         # Create main equation engine with integrated components
@@ -377,7 +379,7 @@ class MainApplicationController:
             )
 
             probability = equation.calculate_ignition_probability(
-                surprise=surprise, threshold=3.5, steepness=2.0
+                surprise=surprise, threshold=0.35, steepness=5.0
             )
 
             # Test integrated calculation
@@ -394,10 +396,10 @@ class MainApplicationController:
                 stakes=1.5,
             )
 
-            # Validate results are in expected ranges
-            basic_valid = bool(0 <= surprise <= 10 and 0 <= probability <= 1)
+            # The drive is signed (EQ-DRIVE-1), so only finiteness is checked.
+            basic_valid = bool(np.isfinite(surprise) and 0 <= probability <= 1)
             integrated_valid = bool(
-                0 <= integrated_surprise <= 10 and 0 <= integrated_probability <= 1
+                np.isfinite(integrated_surprise) and 0 <= integrated_probability <= 1
             )
 
             return basic_valid and integrated_valid
@@ -524,8 +526,8 @@ class MainApplicationController:
             )
 
             # Step 3: Analyze results
-            analyzer = StatisticalAnalyzer()  # type: ignore
-            analysis_result = analyzer.analyze_results(experiment_result["results"])  # type: ignore
+            analyzer = StatisticalAnalyzer()
+            analysis_result = analyzer.analyze_results(experiment_result["results"])
 
             # Combine results
             workflow_result = {
@@ -626,7 +628,11 @@ class MainApplicationController:
     def execute_clinical_workflow(self, clinical_data: Dict[str, Any]) -> Dict[str, Any]:
         """Execute a clinical application workflow."""
         try:
-            from apgi_framework.clinical import InterventionTracker, PatientDataManager
+            from apgi_framework.clinical import (
+                InterventionTracker,
+                OutcomeAnalyzer,
+                PatientDataManager,
+            )
 
             # Step 1: Manage patient data
             patient_manager = PatientDataManager()  # type: ignore
@@ -636,6 +642,12 @@ class MainApplicationController:
             intervention_tracker = InterventionTracker()  # type: ignore
             intervention_tracker.add_intervention(clinical_data["intervention"])  # type: ignore
 
+            # Step 3: Analyze measured outcomes, when they were supplied
+            outcome_data = clinical_data.get("outcomes")
+            outcome_analyzer = OutcomeAnalyzer()
+            outcomes = outcome_analyzer.analyze_outcomes(outcome_data) if outcome_data else None
+            progress = outcome_analyzer.track_progress(outcome_data) if outcome_data else {}
+
             # Combine results
             workflow_result = {
                 "success": True,
@@ -643,12 +655,8 @@ class MainApplicationController:
                 "patient_data": clinical_data["patient_data"],
                 "intervention": clinical_data["intervention"],
                 "outcome_measures": clinical_data.get("outcome_measures", []),
-                "patient_outcomes": {
-                    "significant_improvement": True,
-                    "effect_size": "large",
-                    "clinical_significance": 0.02,
-                },
-                "intervention_adherence": 0.85,
+                "patient_outcomes": outcomes,
+                "intervention_adherence": progress.get("adherence_rate"),
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
             }
@@ -677,8 +685,7 @@ class MainApplicationController:
                 "success": True,
                 "workflow_id": f"falsification_{hash(str(falsification_data)) % 10000:04d}",
                 "test_result": result,
-                "theory_status": "partially_falsified",
-                "critical_tests_passed": 2,
+                "framework_falsified": result.get("framework_falsified"),
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
             }
@@ -713,11 +720,9 @@ class MainApplicationController:
                 "workflow_id": f"analysis_{hash(str(analysis_data)) % 10000:04d}",
                 "processed_data": processed,
                 "analysis_result": analysis,
-                "records_processed": processed.get("records_cleaned", 950),
-                "outliers_detected": processed.get("outliers_removed", 50),
-                "statistical_significance": analysis.get(
-                    "statistical_significance", {"t_test_significant": True}
-                ),
+                "records_processed": processed.get("records_cleaned"),
+                "outliers_detected": processed.get("outliers_removed"),
+                "statistical_significance": analysis.get("statistical_significance"),
                 "visualizations": analysis.get("visualizations", []),
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
@@ -785,8 +790,9 @@ class MainApplicationController:
             result = {
                 "success": True,
                 "progress": progress,
-                "stages_completed": progress.get("completed_stages", 4),
-                "final_synthesis": {"quality_score": 0.85},
+                "stages_completed": progress.get(
+                    "completed_stages", progress.get("completed_steps", 0)
+                ),
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
             }
@@ -821,7 +827,6 @@ class MainApplicationController:
                 "success": True,
                 "workspace": workspace,
                 "active_users": len(collaboration_data.get("users", [])),
-                "conflicts_resolved": 2,
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
             }
@@ -894,7 +899,7 @@ class MainApplicationController:
             notifications = alert_manager.send_notifications(alert_results)  # type: ignore[attr-defined]
 
             return {
-                "monitoring_active": monitoring_status.get("monitoring_active", True),
+                "monitoring_active": monitoring_status.get("monitoring_active", False),
                 "alerts_triggered": alerts_triggered,
                 "alert_details": alert_results,
                 "notification_channels": notifications.get("notification_channels", []),
@@ -932,7 +937,7 @@ class MainApplicationController:
                 "iterations_completed": result.get("iterations_completed", 0),
                 "final_precision": result.get("final_precision", "single"),
                 "computation_time_seconds": result.get("computation_time_seconds", 0),
-                "resource_efficiency": optimization.get("resource_efficiency", 0.0),
+                "resource_efficiency": optimization.get("resource_efficiency"),
                 "timestamp": datetime.now().isoformat(),
             }
 
@@ -971,11 +976,11 @@ class MainApplicationController:
             return {
                 "success": True,
                 "correlations": {
-                    "eeg_ecg": correlations.get("eeg_ecg_correlation", 0.0),
-                    "eeg_behavioral": correlations.get("eeg_behavioral_correlation", 0.0),
-                    "ecg_behavioral": correlations.get("ecg_behavioral_correlation", 0.0),
+                    "eeg_ecg": correlations.get("eeg_ecg_correlation"),
+                    "eeg_behavioral": correlations.get("eeg_behavioral_correlation"),
+                    "ecg_behavioral": correlations.get("ecg_behavioral_correlation"),
                 },
-                "fusion_quality": fused_data.get("fusion_quality_score", 0.0),
+                "fusion_quality": fused_data.get("fusion_quality_score"),
                 "status": "completed",
                 "timestamp": datetime.now().isoformat(),
             }
@@ -990,73 +995,14 @@ class MainApplicationController:
             }
 
     def execute_network_intensive_operations(self, network_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute network-intensive operations.
-
-        Note: Network operations require production implementation.
-        This method currently provides a placeholder for future network functionality.
-        """
-        try:
-            # Import network manager and cache (may be mocked in tests)
-            try:
-                from tests.fixtures.mock_network import NetworkManager
-            except ImportError:
-                # Fallback if tests are not present
-                NetworkManager = None  # type: ignore
-
-            if NetworkManager:  # type: ignore
-                nm = NetworkManager()
-                operations_result = nm.execute_operations(network_data)  # type: ignore
-            else:
-                # Return realistic mocked response for validation
-                operations_result = {
-                    "operations_completed": 3,
-                    "total_data_transferred_mb": 700,
-                    "average_bandwidth_mbps": 8.5,
-                }
-
-            # Use production cache manager (may be mocked in tests)
-            try:
-                from tests.fixtures.mock_cache import DataCache
-            except ImportError:
-                from utils.cache_manager import DataCache  # type: ignore
-
-            cache = DataCache()
-
-            # Update cache (may be mocked in tests)
-            if hasattr(cache, "update_cache"):
-                cache.update_cache(operations_result)
-            else:
-                # Production fallback
-                cache.cache_simulation_results(  # type: ignore
-                    model_params=network_data.get("model_params", {}),
-                    simulation_config=network_data.get("simulation_config", {}),
-                    results=operations_result,
-                    ttl=3600,
-                )
-
-            # Calculate bandwidth efficiency (placeholder)
-            bandwidth = operations_result.get("average_bandwidth_mbps", 0)
-            limit = network_data.get("bandwidth_limits_mbps", 10)
-            efficiency = bandwidth / limit if limit > 0 else 0
-
-            return {
-                "success": True,
-                "bandwidth_efficiency": efficiency,
-                "operations_completed": operations_result.get("operations_completed", 0),
-                "total_data_transferred_mb": operations_result.get("total_data_transferred_mb", 0),
-                "cache_hits": 150,
-                "cache_misses": 50,
-                "timestamp": datetime.now().isoformat(),
-            }
-
-        except Exception as e:
-            self.logger.error(f"Error in network operations: {e}")
-            return {
-                "success": False,
-                "bandwidth_efficiency": 0.0,
-                "error": str(e),
-                "timestamp": datetime.now().isoformat(),
-            }
+        """Report that this release has no network transfer backend."""
+        return {
+            "success": False,
+            "status": "not_implemented",
+            "operations_completed": 0,
+            "error": "No network transfer backend is implemented in this release",
+            "timestamp": datetime.now().isoformat(),
+        }
 
 
 if __name__ == "__main__":

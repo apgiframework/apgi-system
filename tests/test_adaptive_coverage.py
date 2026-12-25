@@ -48,7 +48,7 @@ class TestQuestPlusStaircase:
             intensity = staircase.get_next_intensity()
             # Simulate response: Hit if intensity > target_threshold
             response = intensity > target_threshold
-            staircase.update(intensity, response)
+            staircase.update(intensity, bool(response))
 
         assert staircase.state.trial_number == 10
         assert len(staircase.state.responses) == 10
@@ -87,7 +87,7 @@ class TestQuestPlusStaircase:
         staircase.update(0.4, False)
 
         summary = staircase.get_performance_summary()
-        assert summary["trials_completed"] == 2
+        assert summary["total_trials"] == 2
         assert "threshold_estimate" in summary
         assert summary["hit_rate"] == 0.5
 

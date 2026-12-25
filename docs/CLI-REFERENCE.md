@@ -232,7 +232,7 @@ python -m apgi_framework.cli generate-config --template comprehensive --output f
 
 | Template | Description |
 | --- | --- |
-| `default` | Standard APGI parameters (threshold=3.5, steepness=2.0, n_trials=1000) |
+| `default` | Standard APGI parameters (threshold=0.35, steepness=5.0, n_trials=1000) |
 | `minimal` | Minimal configuration for quick testing |
 | `comprehensive` | Full configuration with detailed logging and plots |
 
@@ -266,13 +266,13 @@ python -m apgi_framework.cli status
 
 ```bash
 # Set threshold parameter
-python -m apgi_framework.cli set-params --threshold 3.5
+python -m apgi_framework.cli set-params --threshold 0.35
 
 # Set multiple parameters
-python -m apgi_framework.cli set-params --extero-precision 2.0 --intero-precision 1.5 --threshold 4.0
+python -m apgi_framework.cli set-params --extero-precision 2.0 --intero-precision 1.5 --threshold 0.5
 
 # Set steepness and somatic gain
-python -m apgi_framework.cli set-params --steepness 2.0 --somatic-gain 1.3
+python -m apgi_framework.cli set-params --steepness 5.0 --somatic-gain 1.3
 ```
 
 **Parameter Ranges:**
@@ -281,8 +281,8 @@ python -m apgi_framework.cli set-params --steepness 2.0 --somatic-gain 1.3
 | --- | --- | --- |
 | `--extero-precision` | 0.001-1000 | Exteroceptive precision |
 | `--intero-precision` | 0.001-1000 | Interoceptive precision |
-| `--threshold` | 0.5-10.0 | Ignition threshold |
-| `--steepness` | 0.1-50.0 | Sigmoid steepness |
+| `--threshold` | 0.25-0.85 (accepted: 0.01-10) | Threshold setpoint θ₀, AU |
+| `--steepness` | 2.0-7.5 (accepted: 0.1-10) | Sigmoid gain γ_sig |
 | `--somatic-gain` | -10.0 to 10.0 | Somatic marker gain |
 
 ## Examples
@@ -336,7 +336,7 @@ python -m apgi_framework.cli test-results --rerun-failed test_results.json
 python -m apgi_framework.cli run-batch --all-tests
 
 # Run with specific parameters
-python -m apgi_framework.cli set-params --threshold 3.5 --steepness 2.0
+python -m apgi_framework.cli set-params --threshold 0.35 --steepness 5.0
 python -m apgi_framework.cli run-test primary --trials 5000 --participants 200
 
 # Analyze failure patterns over time

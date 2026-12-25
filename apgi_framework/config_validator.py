@@ -21,6 +21,19 @@ class ConfigValidationWarning(UserWarning):
     pass
 
 
+# Ignition keys from APGI v1.1 and what replaces them
+RETIRED_IGNITION_KEYS = {
+    "threshold_range": "The threshold has a floor of 0 and no ceiling.",
+    "refractory_period_ms": "Use tau_ref_ms and delta_ref.",
+    "sigma_S": "The canonical accumulator has no noise term.",
+    "sigma_theta": "The canonical threshold has no noise term.",
+    "theta_0_sleep": "Use baseline_threshold and gamma_A_theta.",
+    "theta_0_alert": "Use baseline_threshold and gamma_A_theta.",
+    "gamma_M": "Use gamma_M_theta.",
+    "lambda_S": "Use eta_theta with c1, c2, v1 and v2.",
+}
+
+
 class ConfigValidator:
     """Validates APGI system configuration files.
 
@@ -156,7 +169,6 @@ class ConfigValidator:
                         "required": True,
                         "range": (0.1, 100.0),
                     },
-                    "threshold_range": {"type": list, "required": True, "length": 2},
                     "sigmoid_alpha": {
                         "type": (int, float),
                         "required": True,
@@ -167,47 +179,92 @@ class ConfigValidator:
                         "required": False,
                         "range": (1.0, 60000.0),
                     },
-                    "sigma_S": {
-                        "type": (int, float),
-                        "required": False,
-                        "range": (0.0, 10.0),
-                    },
                     "tau_theta_ms": {
                         "type": (int, float),
                         "required": False,
                         "range": (1.0, 600000.0),
                     },
-                    "sigma_theta": {
+                    "r_max": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (0.0, 1000.0),
+                    },
+                    "tau_ref_ms": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (1.0, 60000.0),
+                    },
+                    "rho_retain": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (0.0, 1.0),
+                    },
+                    "delta_reset": {
                         "type": (int, float),
                         "required": False,
                         "range": (0.0, 10.0),
                     },
-                    "theta_0_sleep": {
+                    "delta_ref": {
                         "type": (int, float),
                         "required": False,
-                        "range": (0.01, 100.0),
+                        "range": (0.0, 10.0),
                     },
-                    "theta_0_alert": {
+                    "eta_theta": {
                         "type": (int, float),
                         "required": False,
-                        "range": (0.01, 100.0),
+                        "range": (0.0, 10.0),
                     },
-                    "gamma_M": {
+                    "c1": {
                         "type": (int, float),
                         "required": False,
                         "range": (-10.0, 10.0),
                     },
-                    "lambda_S": {
+                    "c2": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (0.0, 10.0),
+                    },
+                    "v1": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (0.0, 10.0),
+                    },
+                    "v2": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (0.0, 10.0),
+                    },
+                    "gamma_M_theta": {
                         "type": (int, float),
                         "required": False,
                         "range": (-10.0, 10.0),
+                    },
+                    "gamma_A_theta": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (-10.0, 10.0),
+                    },
+                    "gamma_NE": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (-10.0, 10.0),
+                    },
+                    "beta_DA": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (-10.0, 10.0),
+                    },
+                    "beta_5HT": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (-10.0, 10.0),
+                    },
+                    "z_guard": {
+                        "type": (int, float),
+                        "required": False,
+                        "range": (1.0, 1000.0),
                     },
                     "amplification_duration_ms": {
-                        "type": (int, float),
-                        "required": True,
-                        "range": (10.0, 10000.0),
-                    },
-                    "refractory_period_ms": {
                         "type": (int, float),
                         "required": True,
                         "range": (10.0, 10000.0),
@@ -625,16 +682,11 @@ class ConfigValidator:
         warnings_list = []
         if "ignition" in config:
             ignition = config["ignition"]
-            if all(k in ignition for k in ["amplification_duration_ms", "refractory_period_ms"]):
-                amp_duration = ignition["amplification_duration_ms"]
-                refractory = ignition["refractory_period_ms"]
-
-                if amp_duration < refractory:
+            for key, replacement in RETIRED_IGNITION_KEYS.items():
+                if key in ignition:
                     warnings_list.append(
-                        "Ignition configuration warning: "
-                        f"amplification_duration_ms ({amp_duration}) is less than "
-                        f"refractory_period_ms ({refractory}). "
-                        "This may cause unexpected behavior."
+                        f"Ignition configuration warning: '{key}' is retired in APGI v1.2 "
+                        f"and has no effect. {replacement}"
                     )
         return warnings_list
 
@@ -715,9 +767,9 @@ Common Configuration Mistakes and Solutions:
    Problem: num_levels doesn't match length of level_configs list
    Solution: Ensure level_configs has exactly num_levels entries.
 
-7. Timing Inconsistencies
-   Problem: amplification_duration_ms < refractory_period_ms
-   Solution: Amplification duration should typically be longer than refractory period.
+7. Retired Ignition Keys
+   Problem: keys such as refractory_period_ms or threshold_range have no effect in APGI v1.2
+   Solution: Use tau_ref_ms and delta_ref. The threshold has a floor of 0 and no ceiling.
 
 8. Precision Initialization
    Problem: precision_init outside precision_range

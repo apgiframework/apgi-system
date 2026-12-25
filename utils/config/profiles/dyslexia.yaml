@@ -5,17 +5,17 @@ compatibility:
   min_version: '1.0'
 created_at: '2026-01-28T11:21:44.220251'
 dependencies: []
-description: Low-precision prediction errors for symbolic units leading to inconsistent reading ignition.
+description: 'Low-precision prediction errors for symbolic units leading to inconsistent reading ignition. Illustrative parameters, not fitted to data.'
 metadata: {}
 name: dyslexia
 parameters:
   model:
-    alpha: 5.5
-    gamma_A: 0.15
-    gamma_M: -0.4
-    tau_S: 0.4
-    tau_theta: 20.0
-    theta_0: 0.7
+    alpha: 3.3
+    gamma_A: 0.005
+    gamma_M: -0.013
+    tau_S: 0.3
+    tau_theta: 15.45
+    theta_0: 0.65
 tags:
 - reading
 - literacy

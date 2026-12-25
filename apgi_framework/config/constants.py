@@ -65,8 +65,8 @@ class GUIConstants:
     DEFAULT_EXTEROCEPTIVE_PRECISION = 1.0
     DEFAULT_INTEROCEPTIVE_PRECISION = 1.0
     DEFAULT_SOMATIC_GAIN = 1.0
-    DEFAULT_THRESHOLD = 1.0
-    DEFAULT_STEEPNESS = 1.0
+    DEFAULT_THRESHOLD = 0.35
+    DEFAULT_STEEPNESS = 5.0
     DEFAULT_NUM_TRIALS = 100
     DEFAULT_N_PARTICIPANTS = 10
     DEFAULT_SESSION_DURATION = 60.0
@@ -76,8 +76,8 @@ class GUIConstants:
         "exteroceptive_precision": "Precision of external sensory input. Higher values mean more weight is given to external data.",
         "interoceptive_precision": "Precision of internal bodily signals. Higher values mean more weight is given to internal data.",
         "somatic_gain": "Gain factor for somatic markers. Controls how strongly bodily states influence decision making.",
-        "threshold": "The minimum signal strength required for global ignition/consciousness.",
-        "steepness": "The steepness of the sigmoid activation function for neural units.",
+        "threshold": "Threshold setpoint theta_0 (AU, 0.25 to 0.85). Ignition propensity is 0.5 when the excess-evidence signal S equals the effective threshold.",
+        "steepness": "Sigmoid gain gamma_sig of ignition propensity (1/AU, 2 to 7.5).",
         "num_trials": "Number of experimental trials to simulate per participant.",
         "n_participants": "Total number of simulated participants in the study.",
         "session_duration": "Duration of each experimental session in seconds.",
@@ -159,7 +159,7 @@ class ModelConstants:
     DEFAULT_PREDICTION_ERROR_THRESHOLD = 0.5
     DEFAULT_INTEROCEPTIVE_GAIN = 1.0
     DEFAULT_SOMATIC_BIAS = 0.0
-    DEFAULT_IGNITION_THRESHOLD = 2.0
+    DEFAULT_IGNITION_THRESHOLD = 0.35
     DEFAULT_MAX_SIGMOID_INPUT = 500.0  # Prevent overflow in sigmoid calculations
 
     # Parameter ranges
@@ -168,7 +168,7 @@ class ModelConstants:
     PREDICTION_ERROR_RANGE = (0.01, 2.0)
     INTEROCEPTIVE_GAIN_RANGE = (0.1, 5.0)
     SOMATIC_BIAS_RANGE = (-2.0, 2.0)
-    IGNITION_THRESHOLD_RANGE = (0.5, 5.0)
+    IGNITION_THRESHOLD_RANGE = (0.25, 0.85)
     MAX_SIGMOID_INPUT_RANGE = (
         100.0,
         1000.0,

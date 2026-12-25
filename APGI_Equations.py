@@ -3,7 +3,7 @@
 COMPLETE APGI SYSTEM
 ===============================================================================
 
-Implementation of the APGI framework including:
+APGI v1.1 dynamical system and state catalogue, including:
 
 1. FULL DYNAMICAL SYSTEM with corrected parameter ranges
 2. COMPLETE 51 PSYCHOLOGICAL STATES with all gaps addressed
@@ -13,6 +13,20 @@ Implementation of the APGI framework including:
 6. DOMAIN-SPECIFIC THRESHOLDS
 7. PSYCHIATRIC PROFILES (GAD, MDD, Psychosis)
 8. VISUALIZATION ENGINE
+
+LEGACY: this module keeps the APGI v1.1 equations and is not SSOT v1.2 conformant. It is
+kept for historical comparison and is outside the v1.2 conformance claim. Superseded here:
+
+- the quadratic drive 0.5*Pi*eps**2 and the uncentered drive Pi*|z|; v1.2 uses Pi*(|z| - m0)
+- sigmoid somatic modulation; v1.2 uses exp(beta_SM * M_hat)
+- a per-step Bernoulli draw on the ignition probability; v1.2 uses a hazard
+- the arousal target form of the threshold, and rho as the fraction lost; v1.2 uses the
+  allostatic update with mean reversion, and rho_retain as the fraction kept
+- defaults theta_0 = 0.5, tau_S = 0.35 s, alpha = 5.5, beta = 1.5
+- a positive default noradrenergic effect on the threshold; v1.2 sets no default sign
+- psychiatric profiles and the 51 state parameter sets, which are illustrative and unfitted
+
+The v1.2 equations are in ``apgi_framework/ssot/core.py``.
 
 ===============================================================================
 """
@@ -580,12 +594,10 @@ class RunningStatistics:
         Returns:
             Tuple of (mean, std) after update
         """
-        # Update mean
-        dmu_dt = self.alpha_mu * (error - self.mu)
-        self.mu += dmu_dt * dt
-
-        # Update variance
-        dvariance_dt = self.alpha_sigma * ((error - self.mu) ** 2 - self.variance)
+        # Both updates use the deviation from the mean before this error arrived
+        deviation = error - self.mu
+        self.mu += self.alpha_mu * deviation * dt
+        dvariance_dt = self.alpha_sigma * (deviation**2 - self.variance)
         self.variance += dvariance_dt * dt
 
         # Ensure variance is positive
@@ -727,7 +739,7 @@ class DerivedQuantities:
         S_new = max(0.0, S_new)
 
         # Threshold dynamics (simplified)
-        dtheta_dt = (theta - 0.5) / tau + 0.1 * S
+        dtheta_dt = (0.5 - theta) / tau + 0.1 * S
         theta_new = theta + dtheta_dt * 0.01
         theta_new = max(0.01, theta_new)
 
@@ -3147,7 +3159,7 @@ def run_complete_demo() -> tuple[
     """Run complete demonstration with all critical fixes"""
 
     print("=" * 80)
-    print("COMPLETE APGI SYSTEM - ALL CRITICAL FIXES APPLIED")
+    print("APGI v1.1 SYSTEM (LEGACY, NOT SSOT v1.2 CONFORMANT)")
     print("=" * 80)
 
     # ========== 1. VALIDATE CORRECTED PARAMETERS ==========

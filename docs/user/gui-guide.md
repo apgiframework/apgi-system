@@ -31,7 +31,7 @@ A visual walkthrough of the APGI Framework Testing System GUI.
 │  │              │  │  [1.5        ]       │  │  Confidence: 0.87  │   │
 │  │  [Threshold  │  │                      │  │  P-value: 0.002    │   │
 │  │   Insens.]   │  │  Threshold:          │  │  Effect: 0.62      │   │
-│  │              │  │  [3.5        ]       │  │  Power: 0.85       │   │
+│  │              │  │  [0.35       ]       │  │  Power: 0.85       │   │
 │  │  [Soma-Bias] │  │                      │  │                    │   │
 │  │              │  │  Steepness:          │  │  [Visualization]   │   │
 │  │              │  │  [2.0        ]       │  │                    │   │
@@ -123,7 +123,7 @@ The center panel allows you to configure APGI parameters and experimental settin
 │                                 │
 │  Ignition Threshold:            │
 │  ┌─────────────┐  [i]          │
-│  │ 3.5         │                │
+│  │ 0.35        │                │
 │  └─────────────┘                │
 │  Range: 0.5 - 10.0              │
 │                                 │
@@ -189,7 +189,7 @@ When hovering over [i] icons:
 ```python
 Threshold:
 ┌─────────────┐
-│ 3.5         │  ← Normal border
+│ 0.35        │  ← Normal border
 └─────────────┘
 ```
 

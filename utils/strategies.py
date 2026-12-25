@@ -294,11 +294,10 @@ def config_strategy(draw):
             "precision_range": [0.1, 10.0],
         },
         "ignition": {
-            "baseline_threshold": draw(st.floats(min_value=1.0, max_value=5.0)),
-            "threshold_range": [1.0, 5.0],
-            "sigmoid_alpha": draw(st.floats(min_value=1.0, max_value=10.0)),
+            "baseline_threshold": draw(st.floats(min_value=0.25, max_value=0.85)),
+            "sigmoid_alpha": draw(st.floats(min_value=2.0, max_value=7.5)),
             "amplification_duration_ms": draw(st.floats(min_value=200.0, max_value=500.0)),
-            "refractory_period_ms": draw(st.floats(min_value=100.0, max_value=300.0)),
+            "tau_ref_ms": draw(st.floats(min_value=100.0, max_value=500.0)),
             "workspace_nodes": 1000,
         },
         "precision": {

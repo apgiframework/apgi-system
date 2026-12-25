@@ -2,6 +2,11 @@
 
 import logging
 from datetime import datetime
+from typing import Optional
+
+import numpy as np
+
+from .primary_falsification import association_test
 
 
 class ConsciousnessWithoutIgnitionTest:
@@ -12,9 +17,10 @@ class ConsciousnessWithoutIgnitionTest:
     set of neural signatures (P3b, gamma synchrony, BOLD activation, PCI).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, random_seed: Optional[int] = None) -> None:
         """Initialize the test with default parameters."""
         self.logger = logging.getLogger(__name__)
+        self.rng = np.random.default_rng(random_seed)
         self.signature_thresholds = {
             "p3b_amplitude": 5.0,  # μV
             "gamma_plv": 0.3,  # Phase locking value
@@ -37,8 +43,6 @@ class ConsciousnessWithoutIgnitionTest:
         Returns:
             Dictionary containing test results and statistics
         """
-        import numpy as np
-
         # Simulate trials
         consciousness_without_ignition = 0
         ignition_without_consciousness = 0
@@ -49,20 +53,18 @@ class ConsciousnessWithoutIgnitionTest:
 
         for trial in range(n_trials):
             # Simulate neural signatures with noise
-            p3b_present = np.random.random() > (0.3 + noise_level)
-            gamma_present = np.random.random() > (0.3 + noise_level)
-            bold_present = np.random.random() > (0.3 + noise_level)
-            pci_present = np.random.random() > (0.3 + noise_level)
+            p3b_present = self.rng.random() > (0.3 + noise_level)
+            gamma_present = self.rng.random() > (0.3 + noise_level)
+            bold_present = self.rng.random() > (0.3 + noise_level)
+            pci_present = self.rng.random() > (0.3 + noise_level)
 
             # Full ignition requires all signatures
             full_ignition = p3b_present and gamma_present and bold_present and pci_present
 
             # Simulate consciousness measures
-            subjective_conscious = np.random.random() > (0.4 - noise_level * 0.5)
-            forced_choice_acc = (
-                np.random.beta(8, 4) if subjective_conscious else np.random.beta(4, 8)
-            )
-            confidence = forced_choice_acc + np.random.normal(0, 0.1)
+            subjective_conscious = self.rng.random() > (0.4 - noise_level * 0.5)
+            forced_choice_acc = self.rng.beta(8, 4) if subjective_conscious else self.rng.beta(4, 8)
+            confidence = forced_choice_acc + self.rng.normal(0, 0.1)
             confidence = np.clip(confidence, 0, 1)
 
             full_consciousness = (
@@ -106,32 +108,19 @@ class ConsciousnessWithoutIgnitionTest:
         ignition_without_consciousness_rate = ignition_without_consciousness / n_trials
 
         # Statistical test
-        from scipy import stats
-
-        # Ensure non-negative values for contingency table
-        contingency_table = [
-            [
-                max(0, consciousness_without_ignition),
-                max(0, both_present - consciousness_without_ignition),
-            ],
-            [max(0, both_absent), max(0, ignition_without_consciousness)],
-        ]
-
-        chi2_stat = None
-        p_value = None
-        try:
-            chi2_stat, p_value, _, _ = stats.chi2_contingency(contingency_table)
-        except (ValueError, RuntimeError) as e:
-            self.logger.warning(
-                f"Chi-square test failed: {e}. Using conservative fallback p-value."
-            )
-            p_value = 0.5  # Conservative fallback that won't falsely indicate significance
+        p_value, phi = association_test(
+            both_present,
+            consciousness_without_ignition,
+            ignition_without_consciousness,
+            both_absent,
+        )
 
         # Determine if framework is falsified
         falsified = consciousness_without_ignition_rate > 0.1 and p_value < 0.05
 
         return {
             "status": "completed",
+            "data_source": "simulated trials; not empirical data",
             "test_name": "ConsciousnessWithoutIgnitionTest",
             "timestamp": datetime.now().isoformat(),
             "n_trials": n_trials,
@@ -143,7 +132,7 @@ class ConsciousnessWithoutIgnitionTest:
                 "both_present_count": both_present,
                 "both_absent_count": both_absent,
             },
-            "statistical_test": {"chi2_statistic": chi2_stat, "p_value": p_value},
+            "statistical_test": {"phi": phi, "p_value": p_value},
             "framework_falsified": falsified,
             "interpretation": self._interpret_results(consciousness_without_ignition_rate, p_value),
             "trial_data": trial_results,
@@ -152,12 +141,15 @@ class ConsciousnessWithoutIgnitionTest:
     def _interpret_results(self, rate: float, p_value: float) -> str:
         """Interpret the test results."""
         if rate > 0.2 and p_value < 0.01:
-            return "Strong evidence that consciousness can occur without full ignition - framework falsified"
+            return "Simulated trials: high rate of consciousness without full ignition"
         elif rate > 0.1 and p_value < 0.05:
-            return "Moderate evidence that consciousness can occur without full ignition - framework challenged"
+            return "Simulated trials: moderate rate of consciousness without full ignition"
         elif rate > 0.05:
-            return "Weak evidence that consciousness can occur without full ignition - framework partially supported"
+            return (
+                "Simulated trials: low rate of consciousness without full ignition - indeterminate"
+            )
         else:
             return (
-                "No evidence that consciousness occurs without full ignition - framework supported"
+                "Simulated trials: almost no consciousness without full ignition - indeterminate "
+                "(absence not established)"
             )

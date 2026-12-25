@@ -128,11 +128,26 @@ class OptimizedSerializationMiddleware(BaseHTTPMiddleware):
         # Process request
         response = await call_next(request)
 
-        # Set appropriate content type for response
-        if response_format == "msgpack":
-            response.headers["Content-Type"] = "application/msgpack"
-        else:
-            response.headers["Content-Type"] = "application/json"
+        # Convert JSON bodies for clients that ask for MessagePack. Everything else (CSV
+        # exports, the HTML docs, metrics) keeps the body and type its route gave it.
+        is_json = response.headers.get("content-type", "").startswith("application/json")
+        if response_format == "msgpack" and is_json:
+            body: bytes | str = b"".join(
+                [chunk async for chunk in response.body_iterator]  # type: ignore[attr-defined]
+            )
+            if body:
+                body = serialize_data(deserialize_data(body, "json"), "msgpack")
+            headers = {
+                k: v
+                for k, v in response.headers.items()
+                if k.lower() not in {"content-length", "content-type"}
+            }
+            return Response(
+                content=body,
+                status_code=response.status_code,
+                headers=headers,
+                media_type="application/msgpack",
+            )
 
         return response
 

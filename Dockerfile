@@ -1,8 +1,8 @@
 # =============================================================================
-# APGI Framework Dockerfile - Multi-stage build for GUI (Python 3.9)
+# APGI Framework Dockerfile - Multi-stage build for GUI (Python 3.11)
 # =============================================================================
 # Build stage
-FROM python:3.9-slim AS gui-builder
+FROM python:3.11-slim AS gui-builder
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -29,7 +29,7 @@ RUN pip install --upgrade pip && \
     pip install -r requirements.txt
 
 # Production stage for GUI
-FROM python:3.9-slim AS gui
+FROM python:3.11-slim AS gui
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -63,7 +63,8 @@ COPY --chown=apgi:apgi . .
 RUN pip install -e .
 
 # Create necessary directories
-RUN mkdir -p data results logs figures reports session_state apgi_outputs/{dashboard,exports,figures,reports} && \
+RUN mkdir -p data results logs figures reports session_state \
+    apgi_outputs/dashboard apgi_outputs/exports apgi_outputs/figures apgi_outputs/reports && \
     chown -R apgi:apgi /app
 
 # Switch to non-root user
@@ -139,7 +140,7 @@ EXPOSE 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8000/v1/health/live || exit 1
 
 # Run the application
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

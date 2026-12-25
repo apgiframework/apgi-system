@@ -1,23 +1,9 @@
 """Unit tests for extended analysis capabilities."""
 
-import importlib.util
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-# Import from analysis.py file directly to avoid conflict with analysis/ package
-spec = importlib.util.spec_from_file_location(
-    "analysis_module", Path(__file__).resolve().parents[2] / "apgi_framework" / "analysis.py"
-)
-if spec is None or spec.loader is None:
-    raise ImportError("Failed to load analysis module")
-analysis_module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-spec.loader.exec_module(analysis_module)  # type: ignore[union-attr]
-
-AnalysisResults = analysis_module.AnalysisResults
-SystemAnalyzer = analysis_module.SystemAnalyzer
-analyze_simulation_run = analysis_module.analyze_simulation_run
+from apgi_framework.analysis import AnalysisResults, SystemAnalyzer, analyze_simulation_run
 from apgi_framework.system import APGISystem
 
 

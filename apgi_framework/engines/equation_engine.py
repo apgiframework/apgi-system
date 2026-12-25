@@ -1,11 +1,12 @@
-"""Core APGI ignition threshold equation implementation.
+"""Trial-level APGI equations (SSOT v1.2 EQ-DRIVE-1 and EQ-IGN-1).
 
-This module implements the fundamental APGI equation for calculating surprise
-and ignition probability based on precision-weighted prediction errors.
+- Drive: S_inst = Pi_e/Pibar_e (|z_e| - m0) + g Pi_i/Pibar_i (|z_i| - m0), m0 = sqrt(2/pi)
+- Propensity: B = sigma(gamma_sig (S - theta))
 
-The core equation is:
-- Surprise: Sₜ = ½Πₑ·(εₑ)² + ½Πᵢ(M_{c,a})·(εᵢ)²
-- Ignition Probability: Bₜ = σ(α(Sₜ - θₜ))
+The drive is signed. Its stimulus-free mean is zero, so S and theta share a scale whose
+origin is "no surprise beyond baseline noise". The propensity is not a per-step firing
+probability; :meth:`APGIEquation.calculate_hazard_probability` converts it for a duration.
+The full state-space pipeline is in :mod:`apgi_framework.ssot.core`.
 """
 
 import logging
@@ -15,6 +16,7 @@ import numpy as np
 
 from apgi_framework.config.constants import ModelConstants
 from apgi_framework.exceptions import MathematicalError
+from apgi_framework.ssot import core as ssot
 
 if TYPE_CHECKING:
     from .precision_engine import PrecisionCalculator
@@ -27,12 +29,15 @@ else:
     from .somatic_marker_engine import SomaticMarkerEngine
     from .threshold_engine import ThresholdManager
 
+#: gamma_sig (SSOT v1.2 section 19).
+DEFAULT_STEEPNESS: float = ssot.CORE_DEFAULTS["gamma_sig"]
+
 
 class APGIEquation:
     """Core implementation of the APGI ignition threshold equation.
 
-    This class provides methods for calculating precision-weighted surprise
-    and ignition probability based on the APGI Framework mathematical model.
+    This class provides methods for calculating precision-weighted drive
+    and the ignition propensity (APGI SSOT v1.2).
     Integrates with PrecisionCalculator, PredictionErrorProcessor,
     SomaticMarkerEngine, and ThresholdManager for complete functionality.
     """
@@ -79,141 +84,111 @@ class APGIEquation:
         extero_precision: float,
         intero_precision: float,
         somatic_gain: float = 1.0,
+        extero_precision_ref: float = 1.0,
+        intero_precision_ref: float = 1.0,
     ) -> float:
-        """Calculate total precision-weighted surprise.
-
-        Implements: Sₜ = ½Πₑ·(εₑ)² + ½Πᵢ(M_{c,a})·(εᵢ)²
-
-        This squared form provides thermodynamic consistency (units in nats)
-        and aligns with the Free Energy Principle formulation.
+        """Return the centered, signed drive S_inst (EQ-DRIVE-1).
 
         Args:
-            extero_error: Exteroceptive prediction error (εₑ)
-            intero_error: Interoceptive prediction error (εᵢ)
-            extero_precision: Exteroceptive precision (Πₑ)
-            intero_precision: Base interoceptive precision (Πᵢ)
-            somatic_gain: Somatic marker gain (M_{c,a})
+            extero_error: Standardized exteroceptive error z_e
+            intero_error: Standardized interoceptive error z_i
+            extero_precision: Exteroceptive precision
+            intero_precision: Interoceptive precision before the somatic gain
+            somatic_gain: exp(beta_SM * M_hat)
+            extero_precision_ref: Reference precision Pibar_e
+            intero_precision_ref: Reference precision Pibar_i
 
         Returns:
-            Total precision-weighted surprise in nats (range 0-10)
+            Drive in AU. Negative when both errors are below the noise expectation m0.
 
         Raises:
-            MathematicalError: If precision values are non-positive or
-                              if somatic gain is non-positive.
+            MathematicalError: If a precision, reference or gain is not positive, or if an
+                input is not finite.
         """
-        # Validate inputs
-        if extero_precision <= 0:
-            raise MathematicalError("Exteroceptive precision must be positive")
-        if intero_precision <= 0:
-            raise MathematicalError("Interoceptive precision must be positive")
-        if somatic_gain <= 0:
-            raise MathematicalError("Somatic marker gain must be positive")
+        for name, value in (
+            ("Exteroceptive precision", extero_precision),
+            ("Interoceptive precision", intero_precision),
+            ("Somatic marker gain", somatic_gain),
+            ("Exteroceptive reference precision", extero_precision_ref),
+            ("Interoceptive reference precision", intero_precision_ref),
+        ):
+            if value <= 0:
+                raise MathematicalError(f"{name} must be positive")
 
-        # Calculate precision-weighted surprise components (squared form for thermodynamic consistency)
-        extero_component = 0.5 * extero_precision * (extero_error**2)
-
-        # Apply somatic marker gain to interoceptive precision
-        modulated_intero_precision = intero_precision * somatic_gain
-        intero_component = 0.5 * modulated_intero_precision * (intero_error**2)
-
-        # Total surprise
-        surprise = extero_component + intero_component
-
-        # Ensure output is in expected range (0-10)
-        if surprise < 0:
-            # Clamp to valid range without warning - this can happen in normal operations
-            # when precision-weighted errors cancel out
-            surprise = 0.0
-        elif surprise > 10:
-            # Log at warning level - large prediction errors should be visible to users
-            self.logger.warning(
-                f"Surprise value {surprise:.3f} exceeds typical range (0-10), clamping to 10. "
-                f"This may indicate unusually large prediction errors."
+        surprise = float(
+            ssot.drive(
+                extero_precision / extero_precision_ref,
+                extero_error,
+                intero_precision * somatic_gain / intero_precision_ref,
+                intero_error,
             )
-            surprise = 10.0
-
-        return float(surprise)
+        )
+        if not np.isfinite(surprise):
+            raise MathematicalError("Surprise is not finite; check the inputs")
+        return surprise
 
     def calculate_ignition_probability(
         self,
         surprise: Union[float, np.ndarray],
         threshold: float,
-        steepness: float = 2.0,
+        steepness: float = DEFAULT_STEEPNESS,
     ) -> Union[float, np.ndarray]:
-        """Calculate ignition probability using logistic sigmoid function.
-
-        Implements: Bₜ = σ(α(Sₜ - θₜ))
+        """Return the propensity B = sigma(gamma_sig (S - theta)) (EQ-IGN-1).
 
         Args:
-            surprise: Total precision-weighted surprise (Sₜ)
-            threshold: Ignition threshold (θₜ)
-            steepness: Sigmoid steepness parameter (α)
-
-        Returns:
-            Ignition probability (0-1)
+            surprise: Signal S, scalar or array
+            threshold: Ignition threshold theta
+            steepness: Sigmoid gain gamma_sig
 
         Raises:
-            MathematicalError: If steepness parameter is non-positive.
+            MathematicalError: If steepness is not positive.
         """
         if steepness <= 0:
             raise MathematicalError("Steepness parameter must be positive")
-
-        # Handle both single values and arrays
-        sigmoid_input: Union[float, np.ndarray]
-        if isinstance(surprise, (float, int)):
-            # Single value case
-            if surprise > 10:
-                # Log at warning level - large prediction errors should be visible to users
-                self.logger.warning(
-                    f"Surprise value {surprise:.3f} exceeds typical range (0-10), clamping to 10. "
-                    f"This may indicate unusually large prediction errors."
-                )
-                surprise = 10.0
-
-            sigmoid_input = steepness * (surprise - threshold)
-        elif isinstance(surprise, np.ndarray):
-            # Array case - calculate for each element
-            if np.any(surprise > 10):
-                self.logger.warning(
-                    "Surprise values exceed typical range (0-10), clamping to 10. "
-                    "This may indicate unusually large prediction errors."
-                )
-                surprise = np.clip(surprise, 0, 10)
-
-            sigmoid_input = steepness * (surprise - threshold)
-        else:
+        if not isinstance(surprise, (float, int, np.ndarray)):
             raise TypeError(
-                "surprise must be float, int, or np.ndarray, " f"got {type(surprise).__name__}"
+                f"surprise must be float, int, or np.ndarray, got {type(surprise).__name__}"
             )
 
-        # Apply numerical stability if enabled
+        sigmoid_input = steepness * (surprise - threshold)
         if self.numerical_stability:
             sigmoid_input = np.clip(
                 sigmoid_input, -self._max_sigmoid_input, self._max_sigmoid_input
             )
 
-        # Calculate logistic sigmoid
-        try:
-            probability = self._logistic_sigmoid(sigmoid_input)
-        except (OverflowError, FloatingPointError) as e:
-            raise MathematicalError(f"Numerical error in sigmoid calculation: {e}")
-
+        probability = self._logistic_sigmoid(sigmoid_input)
         return probability if isinstance(probability, np.ndarray) else float(probability)
+
+    def calculate_hazard_probability(
+        self, probability: float, duration_s: float, r_max: float = ssot.CORE_DEFAULTS["r_max"]
+    ) -> float:
+        """Return the chance of ignition within ``duration_s`` (EQ-HAZARD-1).
+
+        Args:
+            probability: Propensity from :meth:`calculate_ignition_probability`
+            duration_s: Duration in seconds
+            r_max: Maximal ignition rate, 1/s
+        """
+        if duration_s < 0 or r_max < 0:
+            raise MathematicalError("Duration and r_max must be non-negative")
+        return float(ssot.hazard_prob(r_max, probability, duration_s))
 
     def is_ignition_triggered(
         self,
         surprise: float,
         threshold: float,
-        steepness: float = 2.0,
+        steepness: float = DEFAULT_STEEPNESS,
         probability_threshold: float = 0.5,
     ) -> bool:
-        """Determine if ignition is triggered based on probability threshold.
+        """Apply the deterministic rule: ignite when the propensity exceeds the criterion.
+
+        With the default criterion of 0.5 this is S > theta. Equality does not ignite.
 
         Args:
             surprise: Total precision-weighted surprise
             threshold: Ignition threshold
             steepness: Sigmoid steepness parameter
-            probability_threshold: Minimum probability for ignition (default 0.5)
+            probability_threshold: Criterion the propensity must exceed (default 0.5)
 
         Returns:
             True if ignition is triggered, False otherwise
@@ -221,9 +196,9 @@ class APGIEquation:
         probability = self.calculate_ignition_probability(surprise, threshold, steepness)
         # Handle both scalar and array cases
         if isinstance(probability, np.ndarray):
-            return bool(np.any(probability >= probability_threshold))
+            return bool(np.any(probability > probability_threshold))
         else:
-            return bool(probability >= probability_threshold)
+            return bool(probability > probability_threshold)
 
     def _logistic_sigmoid(self, x: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
         """Compute logistic sigmoid function with numerical stability.
@@ -266,7 +241,7 @@ class APGIEquation:
         extero_precision: float,
         intero_precision: float,
         threshold: float,
-        steepness: float = 2.0,
+        steepness: float = DEFAULT_STEEPNESS,
         somatic_gain: float = 1.0,
     ) -> tuple[float, float]:
         """Calculate both surprise and ignition probability in one call.
@@ -386,7 +361,7 @@ class APGIEquation:
         arousal: float = 1.0,
         valence: float = 0.0,
         stakes: float = 1.0,
-        steepness: float = 2.0,
+        steepness: float = DEFAULT_STEEPNESS,
     ) -> tuple[float, float]:
         """Calculate both surprise and ignition probability using integrated components.
 
@@ -631,7 +606,7 @@ class APGIEquation:
                 test_threshold = self.threshold_manager.get_current_threshold(
                     context=ContextType.NEUTRAL, arousal=1.0
                 )
-                if not isinstance(test_threshold, (int, float)) or test_threshold <= 0:
+                if not isinstance(test_threshold, (int, float)) or test_threshold < 0:
                     validation_results["threshold_manager"]["errors"].append(
                         "Invalid threshold value"
                     )
@@ -697,16 +672,18 @@ class APGIEquation:
 
         return {
             "equation_name": "APGI Ignition Threshold Equation",
-            "surprise_formula": "Sₜ = ½Πₑ·(εₑ)² + ½Πᵢ(M_{c,a})·(εᵢ)²",
-            "ignition_formula": "Bₜ = σ(α(Sₜ - θₜ))",
+            "surprise_formula": "S_inst = (Πₑ/Π̄ₑ)(|zₑ| − m₀) + (exp(β_SM·M̂)Πᵢ/Π̄ᵢ)(|zᵢ| − m₀), m₀ = √(2/π)",
+            "ignition_formula": "Bₜ = σ(γ_sig(Sₜ − θₜ))",
             "numerical_stability": self.numerical_stability,
             "max_sigmoid_input": self._max_sigmoid_input,
-            "expected_surprise_range": "0-10 (dimensionless)",
+            "hazard_formula": "P(ignite in dt) = 1 − exp(−r_max·Bₜ·dt)",
+            "expected_surprise_range": "signed, unbounded above (AU); zero mean without a stimulus",
             "probability_range": "0-1",
             "integrated_components": component_info,
             "available_methods": [
                 "calculate_surprise",
                 "calculate_ignition_probability",
+                "calculate_hazard_probability",
                 "calculate_integrated_surprise",
                 "calculate_integrated_ignition_probability",
                 "update_threshold_from_ignition",

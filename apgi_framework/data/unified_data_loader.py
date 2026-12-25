@@ -547,7 +547,7 @@ def load_crcns_dataset(file_path: Union[str, Path], **kwargs: Any) -> LoadedData
 
 
 def load_allen_dataset(file_path: Union[str, Path], **kwargs: Any) -> LoadedDataset:
-    """Load Allen Brain Map dataset (typically .nwb format).
+    """Load Allen Brain Map dataset (.nwb, or an .h5 export).
 
     Allen datasets include:
     - Visual Coding: Two-Photon Calcium Imaging
@@ -561,7 +561,7 @@ def load_allen_dataset(file_path: Union[str, Path], **kwargs: Any) -> LoadedData
         LoadedDataset with Allen-specific metadata
     """
     loader = UnifiedDataLoader()
-    dataset = loader.load(file_path, format="nwb", **kwargs)
+    dataset = loader.load(file_path, **kwargs)
     dataset.metadata["source"] = "Allen Brain Map"
     return dataset
 

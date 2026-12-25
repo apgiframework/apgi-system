@@ -1,192 +1,138 @@
-"""
-Extended Persistence Layer Coverage Tests
-
-Tests PersistenceLayer initialization, data operations, and backend handling.
-"""
-
-from pathlib import Path
+"""PersistenceLayer: storage, deletion, listing, and backups on every local backend."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from apgi_framework.data.data_models import ExperimentalDataset, ExperimentMetadata
 from apgi_framework.data.persistence_layer import PersistenceError, PersistenceLayer
 
 
-class TestPersistenceLayerInit:
-    """Test PersistenceLayer initialization."""
-
-    def test_init_hdf5_backend(self, tmp_path):
-        """Test initialization with HDF5 backend."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        assert layer.storage_path == tmp_path
-        assert layer.backend == "hdf5"
-        assert layer.hdf5_available is True
-
-    def test_init_sqlite_backend(self, tmp_path):
-        """Test initialization with SQLite backend."""
-        layer = PersistenceLayer(str(tmp_path), backend="sqlite")
-        assert layer.backend == "sqlite"
-        assert layer.sqlite_available is True
-
-    def test_init_hybrid_backend(self, tmp_path):
-        """Test initialization with hybrid backend."""
-        layer = PersistenceLayer(str(tmp_path), backend="hybrid")
-        assert layer.backend == "hybrid"
-
-    def test_init_creates_directories(self, tmp_path):
-        """Test that initialization creates required directories."""
-        _ = PersistenceLayer(str(tmp_path))
-
-        assert (tmp_path / "metadata").exists()
-        assert (tmp_path / "data").exists()
-        assert (tmp_path / "backups").exists()
-
-    def test_init_invalid_backend_raises(self, tmp_path):
-        """Test that invalid backend raises PersistenceError."""
-        with pytest.raises(PersistenceError, match="Unknown backend"):
-            _ = PersistenceLayer(str(tmp_path), backend="invalid")
+@pytest.fixture(params=["hdf5", "sqlite", "hybrid"])
+def layer(request, tmp_path):
+    return PersistenceLayer(tmp_path, backend=request.param)
 
 
-class TestExperimentIdValidation:
-    """Test experiment ID validation."""
+def dataset(experiment_id, value=1.0):
+    return ExperimentalDataset(
+        metadata=ExperimentMetadata(experiment_id=experiment_id, experiment_name=experiment_id),
+        data={"trace": np.full(4, value)},
+    )
 
-    def test_validate_valid_experiment_id(self, tmp_path):
-        """Test valid experiment IDs pass validation."""
-        layer = PersistenceLayer(str(tmp_path))
 
-        # Should not raise
-        layer._validate_experiment_id("valid_id_123")
-        layer._validate_experiment_id("test-experiment")
-        layer._validate_experiment_id("experiment_2024")
+def test_init_creates_directories(layer, tmp_path):
+    assert all((tmp_path / name).is_dir() for name in ("metadata", "data", "backups"))
+    assert layer.list_experiments() == []
 
-    def test_validate_invalid_experiment_id_raises(self, tmp_path):
-        """Test invalid experiment IDs raise error."""
-        layer = PersistenceLayer(str(tmp_path))
 
+def test_unknown_backend_is_refused(tmp_path):
+    with pytest.raises(PersistenceError, match="Unknown backend"):
+        PersistenceLayer(tmp_path, backend="invalid")
+
+
+@pytest.mark.parametrize("bad", ["../path_traversal", "id with spaces", "id;with&special", ""])
+def test_unsafe_experiment_ids_are_refused(layer, bad):
+    for call in (
+        layer._validate_experiment_id,
+        layer.delete_experiment,
+        layer.delete_experiment_with_backups,
+        layer.create_backup,
+    ):
         with pytest.raises(PersistenceError, match="Invalid experiment_id"):
-            layer._validate_experiment_id("../path_traversal")
-
-        with pytest.raises(PersistenceError, match="Invalid experiment_id"):
-            layer._validate_experiment_id("id with spaces")
-
-        with pytest.raises(PersistenceError, match="Invalid experiment_id"):
-            layer._validate_experiment_id("id;with&special")
+            call(bad)
 
 
-class TestPersistenceLayerStorage:
-    """Test PersistenceLayer data storage operations."""
-
-    def test_save_and_load_numpy(self, tmp_path):
-        """Test saving and loading numpy arrays."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_data = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-
-        layer.save_numpy("test_exp", "test_array", test_data)
-        loaded = layer.load_numpy("test_exp", "test_array")
-
-        np.testing.assert_array_equal(test_data, loaded)
-
-    def test_save_and_load_dataframe(self, tmp_path):
-        """Test saving and loading pandas DataFrames."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_df = pd.DataFrame({"col1": [1, 2, 3], "col2": ["a", "b", "c"]})
-
-        layer.save_dataframe("test_exp", "test_df", test_df)
-        loaded = layer.load_dataframe("test_exp", "test_df")
-
-        pd.testing.assert_frame_equal(test_df, loaded)
-
-    def test_save_and_load_metadata(self, tmp_path):
-        """Test saving and loading metadata."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        metadata = {"experiment": "test", "date": "2024-01-01", "version": 1.0}
-
-        layer.save_metadata("test_exp", metadata)
-        loaded = layer.load_metadata("test_exp")
-
-        assert metadata == loaded
-
-    def test_exists_returns_true_for_existing(self, tmp_path):
-        """Test exists returns True for existing experiment."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_data = np.array([1.0, 2.0])
-
-        layer.save_numpy("exists_test", "data", test_data)
-        assert layer.exists("exists_test") is True
-
-    def test_exists_returns_false_for_nonexistent(self, tmp_path):
-        """Test exists returns False for non-existent experiment."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        assert layer.exists("nonexistent") is False
+def test_numpy_round_trip(layer):
+    layer.store_numpy_array("exp", "trace", np.arange(5.0))
+    np.testing.assert_array_equal(layer.retrieve_numpy_array("exp", "trace"), np.arange(5.0))
+    assert layer.retrieve_numpy_array("exp", "other") is None
+    assert layer.retrieve_numpy_array("missing", "trace") is None
 
 
-class TestPersistenceLayerDeletion:
-    """Test PersistenceLayer deletion operations."""
-
-    def test_delete_experiment(self, tmp_path):
-        """Test deleting an experiment."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_data = np.array([1.0, 2.0, 3.0])
-
-        layer.save_numpy("delete_test", "data", test_data)
-        assert layer.exists("delete_test") is True
-
-        layer.delete_experiment("delete_test")
-        assert layer.exists("delete_test") is False
+def test_dataframe_round_trip_keeps_text(layer):
+    frame = pd.DataFrame({"n": [1, 2, 3], "label": ["a", "b", "ü"]})
+    layer.store_data("exp", frame)
+    pd.testing.assert_frame_equal(layer.retrieve_data("exp"), frame, check_dtype=False)
 
 
-class TestPersistenceLayerListing:
-    """Test PersistenceLayer listing operations."""
-
-    def test_list_experiments_empty(self, tmp_path):
-        """Test listing experiments when empty."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-
-        experiments = layer.list_experiments()
-        assert experiments == []
-
-    def test_list_experiments_with_data(self, tmp_path):
-        """Test listing experiments with saved data."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-
-        layer.save_numpy("exp1", "data", np.array([1, 2, 3]))
-        layer.save_numpy("exp2", "data", np.array([4, 5, 6]))
-
-        experiments = layer.list_experiments()
-        assert "exp1" in experiments
-        assert "exp2" in experiments
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}),
+        pd.DataFrame({"a": [1.0, 2.0], "label": ["x", "y"]}),
+    ],
+)
+def test_dataframe_inside_a_dataset(layer, frame):
+    stored = dataset("exp")
+    stored.data["frame"] = frame
+    layer.store_dataset(stored)
+    loaded = layer.load_dataset("exp").data["frame"]
+    assert list(loaded.columns) == list(frame.columns)
+    assert loaded.values.tolist() == frame.values.tolist()
 
 
-class TestPersistenceLayerBackup:
-    """Test PersistenceLayer backup operations."""
-
-    def test_create_backup(self, tmp_path):
-        """Test creating a backup of experiment."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_data = np.array([1.0, 2.0, 3.0])
-
-        layer.save_numpy("backup_test", "data", test_data)
-        backup_path = layer.create_backup("backup_test")
-
-        assert backup_path is not None
-        assert Path(backup_path).exists()
-
-    def test_restore_from_backup(self, tmp_path):
-        """Test restoring experiment from backup."""
-        layer = PersistenceLayer(str(tmp_path), backend="hdf5")
-        test_data = np.array([1.0, 2.0, 3.0])
-
-        layer.save_numpy("restore_test", "data", test_data)
-        backup_path = layer.create_backup("restore_test")
-
-        # Delete and restore
-        layer.delete_experiment("restore_test")
-        assert layer.exists("restore_test") is False
-
-        layer.restore_from_backup("restore_test", backup_path)
-        assert layer.exists("restore_test") is True
+def test_metadata_round_trip(layer):
+    layer.save_metadata("exp", {"experiment_name": "pilot", "n_trials": 12})
+    loaded = layer.get_metadata("exp")
+    assert (loaded.experiment_name, loaded.n_trials) == ("pilot", 12)
+    assert layer.list_experiments() == ["exp"]
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+def test_delete_removes_every_trace(layer):
+    layer.store_dataset(dataset("gone"))
+    layer.store_dataset(dataset("kept"))
+    layer.store_numpy_array("gone", "extra", np.zeros(2))
+    layer.delete_experiment("gone")
+
+    assert layer.list_experiments() == ["kept"]
+    with pytest.raises(PersistenceError):
+        layer.load_dataset("gone")
+    assert layer.retrieve_numpy_array("gone", "extra") is None
+    # Storing only the metadata again must not bring the old arrays back
+    layer.save_metadata("gone", {})
+    assert layer.load_dataset("gone").data == {}
+    np.testing.assert_array_equal(layer.load_dataset("kept").data["trace"], np.ones(4))
+
+
+def test_restore_brings_back_a_deleted_experiment(layer):
+    layer.store_dataset(dataset("exp", 7.0))
+    layer.store_numpy_array("exp", "extra", np.arange(3))
+    backup = layer.create_backup("exp")
+    layer.delete_experiment("exp")
+
+    assert layer.restore_backup(backup.backup_id) == "exp"
+    np.testing.assert_array_equal(layer.load_dataset("exp").data["trace"], np.full(4, 7.0))
+    np.testing.assert_array_equal(layer.retrieve_numpy_array("exp", "extra"), np.arange(3))
+    assert len(layer.list_versions("exp")) == 1
+
+
+def test_restore_leaves_other_experiments_alone(layer):
+    layer.store_dataset(dataset("old", 1.0))
+    layer.store_dataset(dataset("changed", 1.0))
+    backup = layer.create_backup("old")
+    layer.store_dataset(dataset("old", 2.0))
+    layer.store_dataset(dataset("changed", 5.0))
+    layer.store_dataset(dataset("newer", 9.0))
+
+    layer.restore_backup(backup.backup_id)
+
+    values = {name: layer.load_dataset(name).data["trace"][0] for name in layer.list_experiments()}
+    assert values == {"old": 1.0, "changed": 5.0, "newer": 9.0}
+    # and the backup itself can still be found
+    assert [b.backup_id for b in layer.list_backups("old")] == [backup.backup_id]
+
+
+def test_backups_made_together_stay_apart(layer):
+    layer.store_dataset(dataset("exp", 1.0))
+    first = layer.create_backup("exp")
+    layer.store_dataset(dataset("exp", 2.0))
+    second = layer.create_backup("exp")
+
+    assert first.backup_path != second.backup_path
+    layer.restore_backup(first.backup_id)
+    assert layer.load_dataset("exp").data["trace"][0] == 1.0
+
+
+def test_restore_unknown_backup(layer):
+    with pytest.raises(PersistenceError, match="not found"):
+        layer.restore_backup("nope")

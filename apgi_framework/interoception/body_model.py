@@ -4,7 +4,7 @@ Simulates physiological states and generates interoceptive predictions.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, Union
+from typing import Any, Dict, Optional, Union
 
 import numpy as np
 
@@ -74,9 +74,10 @@ class BodyModel:
     75.2
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: Dict[str, Any], rng: Optional[np.random.Generator] = None):
         """Initialize vectorized body model."""
         self.config = config
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.batch_size = config.get("active_inference", {}).get("batch_size", 1)
         intero_config = config.get("interoception", {})
         body_states_config = intero_config.get("body_states", [])
@@ -150,7 +151,9 @@ class BodyModel:
         hr_range = self.state_configs.get("heart_rate", {}).get("range", [50, 120])
         hr_target = np.clip(hr_target, hr_range[0], hr_range[1])
         self.current_state[:, 0] += (dt / self.tau_heart) * (hr_target - self.current_state[:, 0])
-        self.current_state[:, 0] += np.random.randn(self.batch_size) * 5 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 0] += (
+            self.rng.standard_normal(self.batch_size) * 5 * np.sqrt(dt / 1000.0)
+        )
 
         # 1: Respiration
         resp_baseline = self.state_configs.get("respiration", {}).get("baseline", 15)
@@ -160,7 +163,9 @@ class BodyModel:
         self.current_state[:, 1] += (dt / self.tau_respiration) * (
             resp_target - self.current_state[:, 1]
         )
-        self.current_state[:, 1] += np.random.randn(self.batch_size) * 2 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 1] += (
+            self.rng.standard_normal(self.batch_size) * 2 * np.sqrt(dt / 1000.0)
+        )
 
         # 2: Temperature
         temp_baseline = self.state_configs.get("temperature", {}).get("baseline", 37.0)
@@ -170,7 +175,9 @@ class BodyModel:
         self.current_state[:, 2] += (dt / self.tau_temperature) * (
             temp_target - self.current_state[:, 2]
         )
-        self.current_state[:, 2] += np.random.randn(self.batch_size) * 0.2 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 2] += (
+            self.rng.standard_normal(self.batch_size) * 0.2 * np.sqrt(dt / 1000.0)
+        )
 
         # 3: Glucose
         gluc_baseline = self.state_configs.get("glucose", {}).get("baseline", 5.0)
@@ -180,7 +187,9 @@ class BodyModel:
         self.current_state[:, 3] += (dt / self.tau_glucose) * (
             gluc_target - self.current_state[:, 3]
         )
-        self.current_state[:, 3] += np.random.randn(self.batch_size) * 0.5 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 3] += (
+            self.rng.standard_normal(self.batch_size) * 0.5 * np.sqrt(dt / 1000.0)
+        )
 
         # 4: Cortisol
         cort_baseline = self.state_configs.get("cortisol", {}).get("baseline", 10)
@@ -190,13 +199,17 @@ class BodyModel:
         self.current_state[:, 4] += (dt / self.tau_cortisol) * (
             cort_target - self.current_state[:, 4]
         )
-        self.current_state[:, 4] += np.random.randn(self.batch_size) * 3 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 4] += (
+            self.rng.standard_normal(self.batch_size) * 3 * np.sqrt(dt / 1000.0)
+        )
 
         # 5: Blood Pressure
         bp_target = 120.0 + 20 * self.arousal_level + 10 * self.stress_level
         bp_target = np.clip(bp_target, 90, 160)
         self.current_state[:, 5] += (dt / self.tau_bp) * (bp_target - self.current_state[:, 5])
-        self.current_state[:, 5] += np.random.randn(self.batch_size) * 5 * np.sqrt(dt / 1000.0)
+        self.current_state[:, 5] += (
+            self.rng.standard_normal(self.batch_size) * 5 * np.sqrt(dt / 1000.0)
+        )
 
     def _generate_prediction(self) -> None:
         """Generate prediction (B, 6) for batch."""
@@ -259,7 +272,7 @@ class BodyModel:
     def _compute_prediction_error(self) -> np.ndarray:
         """Compute prediction error for batch."""
         # heart_rate, resp, temp, glucose, cortisol (omit BP in core error)
-        errors = np.random.randn(self.batch_size, 5) * np.array([2, 1, 0.1, 0.2, 1])
+        errors = self.rng.standard_normal((self.batch_size, 5)) * np.array([2, 1, 0.1, 0.2, 1])
         return errors  # type: ignore[no-any-return]
 
     def set_arousal(self, level: Union[float, FloatArray]) -> None:

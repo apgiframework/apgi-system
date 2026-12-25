@@ -119,11 +119,15 @@ All configurations must include these sections:
    - `volatility_sensitivity` (0.0-10.0): Sensitivity value
 
 6. **ignition**: Ignition dynamics parameters
-   - `baseline_threshold` (0.1-100.0): Baseline threshold
-   - `threshold_range`: [min, max] threshold values
-   - `sigmoid_alpha` (0.1-100.0): Sigmoid steepness
+   - `baseline_threshold`: Threshold setpoint θ₀ in AU (APGI v1.2 band 0.25-0.85, default 0.35)
+   - `sigmoid_alpha`: Sigmoid gain γ_sig (APGI v1.2 range 2-7.5)
+   - `r_max`: Maximum ignition rate, 1/s
+   - `tau_S_ms`, `tau_theta_ms`, `tau_ref_ms`: Time constants
+   - `rho_retain`, `delta_reset`, `delta_ref`: Reset and refractory terms
    - `amplification_duration_ms` (10.0-10000.0): Duration
-   - `refractory_period_ms` (10.0-10000.0): Refractory period
+   - Keys retired in APGI v1.2 (`threshold_range`, `refractory_period_ms`, `sigma_S`,
+     `sigma_theta`, `theta_0_sleep`, `theta_0_alert`, `gamma_M`, `lambda_S`) have no effect and
+     produce a warning that names the replacement
    - `workspace_nodes` (10-100000): Number of workspace nodes
 
 7. **interoception**: Interoceptive parameters

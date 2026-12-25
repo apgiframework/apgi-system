@@ -44,6 +44,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: gui
     container_name: apgi-framework
     ports:
       - "8001:8000"
@@ -85,6 +86,13 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      APGI_ENV: ${APGI_ENV:-production}
+      APGI_SECRET_KEY: ${APGI_SECRET_KEY}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      HTTPS_ENABLED: ${HTTPS_ENABLED:-true}
+      TLS_CERT_PATH: ${TLS_CERT_PATH:-}
+      TLS_KEY_PATH: ${TLS_KEY_PATH:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,6 +117,13 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      APGI_ENV: ${APGI_ENV:-production}
+      APGI_SECRET_KEY: ${APGI_SECRET_KEY}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      HTTPS_ENABLED: ${HTTPS_ENABLED:-true}
+      TLS_CERT_PATH: ${TLS_CERT_PATH:-}
+      TLS_KEY_PATH: ${TLS_KEY_PATH:-}
     depends_on:
       - redis
       - postgres

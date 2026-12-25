@@ -62,7 +62,7 @@ spec:
           mountPath: /app/logs
         livenessProbe:
           httpGet:
-            path: /health
+            path: /v1/health/live
             port: 8000
           initialDelaySeconds: 30
           periodSeconds: 10
@@ -70,7 +70,7 @@ spec:
           failureThreshold: 3
         readinessProbe:
           httpGet:
-            path: /ready
+            path: /v1/health/ready
             port: 8000
           initialDelaySeconds: 5
           periodSeconds: 5

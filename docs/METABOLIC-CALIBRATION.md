@@ -15,7 +15,7 @@ This calibration addresses the need for biophysically-grounded ATP cost estimate
 
 ### The Challenge
 
-The APGI Virtual Metabolic Layer previously relied on **order-of-magnitude estimates** for the $\kappa$ (Landauer-normalized efficiency) parameter. While functional, these estimates lack the ground-truth validation from direct ATP measurements at the timescale of individual ignition events (~300 ms).
+The APGI Virtual Metabolic Layer previously relied on **order-of-magnitude estimates** for $\kappa$ (ATP per bit). While functional, these estimates lack the ground-truth validation from direct ATP measurements at the timescale of individual ignition events (~300 ms).
 
 ### The Solution
 
@@ -179,7 +179,7 @@ cost = vml.compute_ignition_cost_calibrated(
 print(f"Total ATP: {cost['atp_total']:.2e}")
 print(f"Dynamic:   {cost['atp_dynamic']:.2e} ({cost['dynamic_fraction']:.1%})")
 print(f"Static:    {cost['atp_static']:.2e}")
-print(f"κ:         {cost['kappa_landauer']:.2e}")
+print(f"κ:         {cost['kappa_atp_per_bit']:.2e}")
 ```
 
 ---

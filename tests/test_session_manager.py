@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import numpy as np
 import pytest
 
+from api.exceptions import SessionNotFoundError
 from api.models.schemas import SessionCreateRequest
 from api.services.session_manager import SessionLifecycleState, SessionManager, SimulationSession
 
@@ -71,6 +72,29 @@ class TestSimulationSession:
         assert simulation_session.state == SessionLifecycleState.PAUSED
         assert simulation_session.is_paused is True
         assert simulation_session.is_running is False
+
+    @pytest.mark.asyncio
+    async def test_pausing_does_not_change_the_run(self, session_config: Dict[str, Any]) -> None:
+        """A run that is paused, read and resumed matches one that is not."""
+
+        async def run(pause: bool) -> list:
+            np.random.seed(0)
+            session = SimulationSession("s", session_config)
+            await session.start()
+            rng = np.random.default_rng(1)
+            signals = []
+            for step in range(12):
+                if pause and step == 6:
+                    await session.pause()
+                    await session.get_state()
+                    await session.start()
+                state = await session.step(rng.normal(size=256))
+                signals.append(
+                    (state["ignition"]["total_signal"].item(), state["oscillations"]["spectrum"])
+                )
+            return signals
+
+        assert await run(pause=True) == await run(pause=False)
 
     @pytest.mark.asyncio
     async def test_pause_not_running_raises_error(
@@ -248,7 +272,7 @@ class TestSessionManager:
         # Use a valid UUID format but non-existent session
         nonexistent_id = "12345678-1234-5678-9012-123456789012"
 
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(SessionNotFoundError, match="does not exist"):
             await session_manager.get_session(nonexistent_id)
 
     @pytest.mark.asyncio
@@ -479,7 +503,7 @@ class TestSessionManagerConcurrency:
             try:
                 await concurrent_session_manager.delete_session(session_id)
                 return "deleted"
-            except ValueError:
+            except SessionNotFoundError:
                 return "not_found"
 
         # Try to delete the same session concurrently

@@ -96,6 +96,13 @@ def get_resource_path(relative_path: str) -> Path:
 
         resource_path = base_path / relative_path
 
+        # An installed wheel has no project root. The configuration files that the
+        # package needs are shipped inside it.
+        if not resource_path.exists() and Path(relative_path).parts[:1] == ("config",):
+            packaged = Path(__file__).parent / relative_path
+            if packaged.exists():
+                return packaged
+
         # Log warning if resource doesn't exist
         if not resource_path.exists():
             logger.warning(f"Resource path does not exist: {resource_path}")
@@ -106,6 +113,29 @@ def get_resource_path(relative_path: str) -> Path:
         logger.error(f"Error resolving resource path '{relative_path}': {e}")
         # Return a safe fallback path
         return Path.cwd() / relative_path
+
+
+def find_shipped_config(name: str) -> Path:
+    """Return the shipped YAML configuration called ``name``, for names from untrusted callers.
+
+    The name is only compared with the files that exist, so it can't reach any other file.
+
+    Args:
+        name: Name such as ``config/default.yaml`` or ``config/presets/<file>.yaml``
+
+    Returns:
+        Path of the matching file
+
+    Raises:
+        ValueError: If no shipped configuration has that name
+    """
+    package_dir = Path(__file__).parent
+    for base in (Path(getattr(sys, "_MEIPASS", package_dir.parent)), package_dir):
+        for pattern in ("config/*.yaml", "config/presets/*.yaml"):
+            for path in base.glob(pattern):
+                if path.relative_to(base).as_posix() == name:
+                    return path
+    raise ValueError("Unknown configuration: use the name of a file in config/")
 
 
 def get_config_dir() -> Path:

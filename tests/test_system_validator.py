@@ -80,7 +80,7 @@ class MockController:
 
         # Mock equation methods
         equation_mock = self.get_mathematical_engine.return_value["equation"]
-        equation_mock.calculate_surprise.return_value = 3.44
+        equation_mock.calculate_surprise.return_value = 0.40803866894911156
         equation_mock.calculate_ignition_probability.return_value = 0.5
 
         # Mock precision calculator
@@ -90,15 +90,15 @@ class MockController:
 
         # Mock prediction error processor
         error_mock = self.get_mathematical_engine.return_value["prediction_error_processor"]
-        error_mock.standardize_errors.return_value = [0.0, 0.0, 0.0, 0.0, 0.0]
+        error_mock.process_exteroceptive_error.return_value = 1.0
 
         # Mock somatic marker engine
         somatic_mock = self.get_mathematical_engine.return_value["somatic_marker_engine"]
-        somatic_mock.calculate_gain.return_value = 1.2
+        somatic_mock.calculate_somatic_gain.return_value = 1.2
 
         # Mock threshold manager
         threshold_mock = self.get_mathematical_engine.return_value["threshold_manager"]
-        threshold_mock.adjust_threshold.return_value = 4.0
+        threshold_mock.get_current_threshold.return_value = 0.35
 
         # Mock neural simulators
         p3b_mock = self.get_neural_simulators.return_value["p3b"]
@@ -115,7 +115,7 @@ class MockController:
         # Mock data manager components
         data_manager_mock = self.get_data_manager.return_value
         storage_mock = data_manager_mock["storage"]
-        storage_mock.save_dataset = mock.Mock(return_value=True)
+        storage_mock.store_dataset = mock.Mock(return_value=True)
         storage_mock.load_dataset = mock.Mock(return_value={})
 
         validator_mock = data_manager_mock["validator"]
@@ -332,9 +332,6 @@ class TestSystemValidator:
 
     def test_test_apgi_equation_accuracy(self):
         """Test APGI equation accuracy test."""
-        # Mock the equation processor
-        self.validator.controller.equation_processor.calculate_precision.return_value = 0.95
-
         result = self.validator._test_apgi_equation_accuracy()
 
         assert result.test_name == "apgi_equation_accuracy"
@@ -344,8 +341,6 @@ class TestSystemValidator:
 
     def test_test_precision_calculations(self):
         """Test precision calculations test."""
-        self.validator.controller.equation_processor.calculate_precision.return_value = 0.98
-
         result = self.validator._test_precision_calculations()
 
         assert result.test_name == "precision_calculations"
@@ -354,11 +349,6 @@ class TestSystemValidator:
 
     def test_test_prediction_error_processing(self):
         """Test prediction error processing test."""
-        self.validator.controller.equation_processor.process_prediction_error.return_value = {
-            "error": 0.1,
-            "precision": 0.9,
-        }
-
         result = self.validator._test_prediction_error_processing()
 
         assert result.test_name == "prediction_error_processing"
@@ -367,11 +357,6 @@ class TestSystemValidator:
 
     def test_test_somatic_marker_calculations(self):
         """Test somatic marker calculations test."""
-        self.validator.controller.equation_processor.calculate_somatic_marker.return_value = {
-            "marker": 0.5,
-            "confidence": 0.95,
-        }
-
         result = self.validator._test_somatic_marker_calculations()
 
         assert result.test_name == "somatic_marker_calculations"
@@ -423,11 +408,6 @@ class TestSystemValidator:
 
     def test_test_p3b_simulation(self):
         """Test P3b simulation test."""
-        self.validator.controller.neural_simulator.simulate_p3b.return_value = {
-            "amplitude": 5.0,
-            "latency": 300,
-        }
-
         result = self.validator._test_p3b_simulation()
 
         assert result.test_name == "p3b_simulation"
@@ -436,11 +416,6 @@ class TestSystemValidator:
 
     def test_test_gamma_simulation(self):
         """Test gamma simulation test."""
-        self.validator.controller.neural_simulator.simulate_gamma.return_value = {
-            "power": 0.8,
-            "frequency": 40,
-        }
-
         result = self.validator._test_gamma_simulation()
 
         assert result.test_name == "gamma_simulation"
@@ -449,11 +424,6 @@ class TestSystemValidator:
 
     def test_test_bold_simulation(self):
         """Test BOLD simulation test."""
-        self.validator.controller.neural_simulator.simulate_bold.return_value = {
-            "signal": 2.0,
-            "snr": 10,
-        }
-
         result = self.validator._test_bold_simulation()
 
         assert result.test_name == "bold_simulation"
@@ -815,6 +785,34 @@ class TestModuleFunctions:
                 mock_validator.run_validation.assert_called_once_with(ValidationLevel.COMPREHENSIVE)
         except ImportError:
             pytest.skip("Cannot import run_comprehensive_validation function")
+
+
+@pytest.fixture(scope="module")
+def real_validator(tmp_path_factory):
+    """Validator on an initialized application, with output below a temporary folder."""
+    from apgi_framework.main_controller import MainApplicationController
+
+    controller = MainApplicationController()
+    controller.config_manager.update_experimental_config(
+        output_directory=str(tmp_path_factory.mktemp("results"))
+    )
+    controller.initialize_system()
+    return SystemValidator(controller)
+
+
+SELF_CHECKS = sorted(name for name in vars(SystemValidator) if name.startswith("_test_"))
+
+
+@pytest.mark.parametrize("name", SELF_CHECKS)
+def test_self_check_passes_on_the_real_application(real_validator, name):
+    result = getattr(real_validator, name)()
+    assert result.passed, (result.error_message, result.actual_result)
+
+
+def test_self_check_reports_a_wrong_equation(real_validator, monkeypatch):
+    equation = real_validator.controller.get_mathematical_engine()["equation"]
+    monkeypatch.setattr(equation, "calculate_surprise", lambda **_: 3.44)
+    assert not real_validator._test_apgi_equation_accuracy().passed
 
 
 if __name__ == "__main__":

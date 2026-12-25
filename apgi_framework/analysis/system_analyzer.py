@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Union
 
 import numpy as np
 import scipy.stats as stats
+from statsmodels.tsa.stattools import adfuller
 
 
 @dataclass
@@ -442,8 +443,8 @@ class SystemAnalyzer:
                 elif var2 in variables:
                     corr, p_val = stats.pearsonr(variables[var1], variables[var2])
                     correlations[var1][var2] = {
-                        "correlation": float(corr) if not np.isnan(corr) else 0.0,
-                        "p_value": float(p_val) if not np.isnan(p_val) else 1.0,
+                        "correlation": float(corr),
+                        "p_value": float(p_val),
                         "sample_size": len(variables[var1]),
                     }
 
@@ -553,9 +554,9 @@ class SystemAnalyzer:
 
                 # Augmented Dickey-Fuller test
                 try:
-                    adf_stat, adf_pvalue, _, _, _, _ = stats.adfuller(signal_data)
-                except Exception:
-                    adf_stat, adf_pvalue = 0.0, 1.0
+                    adf_stat, adf_pvalue = adfuller(signal_data)[:2]
+                except ValueError:  # e.g. a constant signal: the statistic is undefined
+                    adf_stat, adf_pvalue = float("nan"), float("nan")
 
                 # Trend strength (linear regression slope)
                 x = np.arange(len(signal_data))
@@ -686,15 +687,15 @@ class SystemAnalyzer:
         rate = stats.get("ignition_rate_hz", 0.0)
 
         if rate == 0.0:
-            return "No ignition events occurred - system remained in unconscious state"
+            return "No ignition events occurred"
         elif rate < 0.1:
-            return f"Low ignition rate ({rate:.2f} Hz) - system mostly unconscious"
+            return f"Low ignition rate ({rate:.2f} Hz)"
         elif rate < 0.5:
-            return f"Moderate ignition rate ({rate:.2f} Hz) - normal conscious access"
+            return f"Moderate ignition rate ({rate:.2f} Hz)"
         elif rate < 1.0:
-            return f"High ignition rate ({rate:.2f} Hz) - heightened conscious activity"
+            return f"High ignition rate ({rate:.2f} Hz)"
         else:
-            return f"Very high ignition rate ({rate:.2f} Hz) - hyper-conscious state"
+            return f"Very high ignition rate ({rate:.2f} Hz)"
 
     def _interpret_energy_stats(self, stats: Dict[str, float]) -> str:
         """Generate interpretation of energy statistics."""

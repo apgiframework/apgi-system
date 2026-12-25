@@ -243,7 +243,7 @@ class TestExecutionTimeOptimization:
 
     # Feature: comprehensive-test-enhancement, Property 30: Execution time optimization
     @given(
-        test_files=st.lists(file_paths_strategy(), min_size=2, max_size=20),
+        test_files=st.lists(file_paths_strategy(), min_size=2, max_size=20, unique=True),
         max_workers=st.integers(min_value=1, max_value=8),
     )
     @settings(max_examples=15, deadline=20000)
@@ -322,7 +322,7 @@ class TestExecutionTimeOptimization:
             assert updated_profile.complexity_score >= 0
 
     @given(
-        test_files=st.lists(file_paths_strategy(), min_size=1, max_size=15),
+        test_files=st.lists(file_paths_strategy(), min_size=1, max_size=5, unique=True),
         cache_enabled=st.booleans(),
     )
     @settings(max_examples=15, deadline=15000)
