@@ -19,11 +19,11 @@ APGI System provides tools for consciousness research, experimental paradigms, a
 
 **Main APGI Interface — Neural Activity & Metrics**
 
-![APGI GUI - Neural Activity Tab](docs/images/apgi-gui-neural-activity.png)
+![APGI GUI - Neural Activity Tab](docs/img/apgi-gui-neural-activity.png)
 
 **Psychological States & Genetic Data Visualizer**
 
-![APGI Psychological States Visualizer](docs/images/apgi-psychological-states.png)
+![APGI Psychological States Visualizer](docs/img/apgi-psychological-states.png)
 
 </div>
 
