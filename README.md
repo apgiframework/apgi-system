@@ -453,6 +453,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 | Author ORCID | [0009-0005-0328-2896](https://orcid.org/0009-0005-0328-2896) |
 | Repository | <https://github.com/apgiframework/apgi-system> |
 | Version | 1.2.0 (released 2026-12-24) |
+
+```bibtex
+@software{pesochin_apgi_system_2026,
+  title={APGI System: Allostatic Precision-Gated Ignition — testing and simulation platform},
+  author={Pesochin, Dimitry},
+  year={2026},
+  version={1.2.0},
+  doi={10.5281/zenodo.25024109},
+  url={https://github.com/apgiframework/apgi-system},
+  orcid={https://orcid.org/0009-0005-0328-2896}
+}
+```
 <!-- identifiers:end -->
 
 ## Citation
