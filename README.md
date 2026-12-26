@@ -11,25 +11,19 @@ Comprehensive testing, simulation, and analysis platform for the Allostatic Prec
 
 **APGI System** is the reference implementation of the APGI consciousness modeling framework. It follows the APGI Single Source of Truth (SSOT) v1.2. See the [conformance record](docs/SSOT-V1.2-CONFORMANCE.md) for implementation status, test coverage, and legacy items.
 
-> ⚠️ APGI v1.2 has had no independent review. Simulated results are not empirical evidence. Validation status and assumptions are in [`docs/assumption-inventory.md`](docs/assumption-inventory.md).
-
 ---
 
-## Overview
-
 APGI System provides tools for consciousness research, experimental paradigms, and falsification testing. This repository contains the reference implementation, integrated testing infrastructure, and comprehensive GUI, REST API, and Python interfaces.
-
-### Visual Overview
 
 <div align="center">
 
 **Main APGI Interface — Neural Activity & Metrics**
 
-![APGI GUI - Neural Activity Tab](docs/img/apgi-gui-neural-activity.png)
+![APGI GUI - Neural Activity Tab](docs/images/apgi-gui-neural-activity.png)
 
 **Psychological States & Genetic Data Visualizer**
 
-![APGI Psychological States Visualizer](docs/img/apgi-psychological-states.png)
+![APGI Psychological States Visualizer](docs/images/apgi-psychological-states.png)
 
 </div>
 
@@ -37,13 +31,13 @@ APGI System provides tools for consciousness research, experimental paradigms, a
 
 ## Features
 
-- **Advanced Consciousness Modeling** — ✅ verified Active inference, predictive processing, allostatic regulation, and ignition dynamics
-- **Falsification Testing** — ✅ verified Hypotheses testing, parameter recovery, and statistical validation
-- **Real-Time Visualization** — ✅ verified Interactive monitoring dashboards with live signal analysis
-- **Multiple Interfaces** — ✅ verified Desktop GUI, REST API, and programmatic Python API
-- **Device Integration** — ✅ verified EEG, ECG, and physiological signal acquisition
-- **Cross-Species Validation** — ✅ verified Comparative consciousness paradigms
-- **Comprehensive Testing** — ✅ verified 500+ unit, integration, property-based, and performance tests
+- **Advanced Consciousness Modeling** — Active inference, predictive processing, allostatic regulation, and ignition dynamics
+- **Falsification Testing** — Hypotheses testing, parameter recovery, and statistical validation
+- **Real-Time Visualization** — Interactive monitoring dashboards with live signal analysis
+- **Multiple Interfaces** — Desktop GUI, REST API, and programmatic Python API
+- **Device Integration** — EEG, ECG, and physiological signal acquisition
+- **Cross-Species Validation** — Comparative consciousness paradigms
+- **Comprehensive Testing** — 500+ unit, integration, property-based, and performance tests
 
 ---
 
@@ -369,23 +363,12 @@ pip install -e ".[all]"
 
 ## Entry Points
 
-### Recommended Entry Points
-
 | Interface | Command | Purpose |
 |-----------|---------|---------|
 | **GUI** | `make gui` | Main desktop application |
 | **API** | `make run` | REST API server |
 | **CLI** | `python -m apgi_framework.cli` | Command-line tools |
 | **Python** | `from apgi_framework.system import APGISystem` | Programmatic access |
-
-### Legacy Entry Points (Deprecated)
-
-The following scripts are deprecated in favor of the modern interfaces above but remain functional:
-
-- `APGI_GUI.py` → Use `make gui`
-- `APGI_Application_GUI.py` → Use `make gui-main`
-- `Assistant_GUI.py` → Use `make gui-assistant`
-- `AI_Assistant.py` → Use `make assistant`
 
 ---
 
@@ -498,7 +481,3 @@ If you use APGI System in your research, please cite:
 - **Issues:** Report bugs on [GitHub Issues](https://github.com/apgiframework/apgi-system/issues)
 - **Discussions:** Join [GitHub Discussions](https://github.com/apgiframework/apgi-system/discussions)
 - **Email:** Contact the maintainers for research collaborations
-
----
-
-**Made with ❤️ for consciousness research and falsification testing.**
