@@ -1,22 +1,40 @@
-.PHONY: help install lock policy run test protocols-check test-unit test-property test-integration test-coverage coverage-report coverage-gaps clean format lint
+.PHONY: help install lock policy run gui gui-main gui-simulation gui-assistant gui-states gui-tests gui-utils assistant test protocols-check test-unit test-property test-integration test-coverage coverage-report coverage-gaps clean format lint
 
 help:
-	@echo "APGI REST API - Available commands:"
+	@echo "APGI System - Available Commands"
+	@echo ""
+	@echo "Installation & Setup:"
 	@echo "  make install           - Install dependencies (pinned by requirements.lock)"
-	@echo "  make lock              - Regenerate requirements.lock after editing requirements.txt"
-	@echo "  make policy            - Run the repo-policy checks (identifiers, README status, language, models, cycles)"
-	@echo "  make run               - Run the API server"
+	@echo "  make lock              - Regenerate requirements.lock"
+	@echo ""
+	@echo "Applications:"
+	@echo "  make run               - FastAPI server on port 8000"
+	@echo "  make assistant         - AI Assistant CLI"
+	@echo ""
+	@echo "GUI Applications:"
+	@echo "  make gui               - Main APGI GUI"
+	@echo "  make gui-main          - APGI Application GUI"
+	@echo "  make gui-simulation    - APGI Simulation GUI"
+	@echo "  make gui-assistant     - Assistant GUI"
+	@echo "  make gui-states        - Psychological States GUI"
+	@echo "  make gui-tests         - Tests GUI"
+	@echo "  make gui-utils         - Utilities GUI"
+	@echo ""
+	@echo "Development:"
+	@echo "  make format            - Black + isort formatting"
+	@echo "  make lint              - Flake8 + mypy checks"
+	@echo "  make clean             - Remove cache and temp files"
+	@echo ""
+	@echo "Testing:"
 	@echo "  make test              - Run all tests"
-	@echo "  make protocols-check   - Validate the 1.2.0 protocol specification"
-	@echo "  make test-unit         - Run unit tests only"
-	@echo "  make test-property     - Run property-based tests only"
-	@echo "  make test-integration  - Run integration tests only"
-	@echo "  make test-coverage     - Run tests with coverage analysis"
-	@echo "  make coverage-report   - Generate and display coverage report"
-	@echo "  make coverage-gaps     - Analyze coverage gaps in detail"
-	@echo "  make clean             - Clean up generated files"
-	@echo "  make format            - Format code with black and isort"
-	@echo "  make lint              - Run linting checks"
+	@echo "  make test-unit         - Unit tests only"
+	@echo "  make test-integration  - Integration tests only"
+	@echo "  make test-coverage     - Tests with coverage"
+	@echo "  make coverage-report   - HTML coverage report"
+	@echo ""
+	@echo "Validation:"
+	@echo "  make protocols-check   - Validate protocols"
+	@echo "  make policy            - Run repo-policy checks"
 
 install:
 	pip install -r requirements.txt -c requirements.lock
@@ -34,6 +52,32 @@ policy:
 
 run:
 	uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+
+# GUI Applications
+gui:
+	python3 APGI_GUI.py
+
+gui-main:
+	python3 APGI_Application_GUI.py
+
+gui-simulation:
+	python3 APGI_Simulation_GUI.py
+
+gui-assistant:
+	python3 Assistant_GUI.py
+
+gui-states:
+	python3 Psychological_States_GUI.py
+
+gui-tests:
+	python3 Tests_GUI.py
+
+gui-utils:
+	python3 Utils_GUI.py
+
+# CLI Applications
+assistant:
+	python3 AI_Assistant.py
 
 protocols-check:
 	python3 scripts/validate_protocols.py
