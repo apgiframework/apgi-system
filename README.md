@@ -485,17 +485,6 @@ If you use APGI System in your research, please cite:
 
 ---
 
-## Related Repositories
-
-The APGI System is part of the APGI framework family:
-
-- **[apgi-framework](https://github.com/apgiframework/apgi-framework)** — Companion code for the four APGI papers
-- **[apgi-implementation](https://github.com/apgiframework/apgi-implementation)** — Reference implementation of APGI v1.2 core
-- **[apgi-validation](https://github.com/apgiframework/apgi-validation)** — Application layer and clinical validation
-- **[apgi-lean](https://github.com/apgiframework/apgi-lean)** — Machine-checked proofs and formal verification
-
----
-
 ## License
 
 **Code:** MIT License — see [LICENSE](LICENSE)
