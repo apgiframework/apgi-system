@@ -1,391 +1,303 @@
-# APGI Framework CLI Reference
+# CLI Reference
 
-The APGI Framework CLI is accessed via:
+Every command of the APGI Framework command line.
 
-```bash
-# Run as a module
-python -m apgi_framework.cli [command] [options]
-
-# Direct execution
-python apgi_framework/cli.py [command] [options]
+```text
+python -m apgi_framework.cli [global options] COMMAND [command options]
 ```
 
-## Command Overview
+After `make install`, `apgi-simulate` is a shorter name for `python -m apgi_framework.cli`.
 
-### Available Commands
+## Contents
 
-| Command | Description |
-| ------- | ----------- |
-| `run-test` | Run individual falsification tests |
-| `run-batch` | Run batch experiments |
-| `batch-test` | Advanced batch test execution |
-| `run-tests` | Enhanced test execution with GUI feature parity |
-| `test-results` | Manage test results |
-| `test-analysis` | Analyze test results and performance |
-| `test-coverage` | Analyze and generate test coverage |
-| `organize-tests` | Organize and categorize tests |
-| `generate-config` | Generate configuration files |
-| `validate-system` | Validate system components |
-| `status` | Show system status |
-| `set-params` | Set APGI parameters |
+1. [Global options](#global-options)
+2. [Falsification tests](#falsification-tests)
+3. [Configuration](#configuration)
+4. [System commands](#system-commands)
+5. [Parameters](#parameters)
+6. [Test suite commands](#test-suite-commands)
+7. [Exit codes](#exit-codes)
+8. [Recipes](#recipes)
 
-## Global Options
-
-| Option | Short | Description |
-| ------ | ----- | ----------- |
-| `--help` | `-h` | Show help message |
-| `--verbose` | `-v` | Enable verbose output |
-| `--quiet` | `-q` | Suppress non-error output |
-| `--config` | `-c` | Specify configuration file |
-| `--log-level` | `-l` | Set logging level (DEBUG, INFO, WARNING, ERROR) |
-| `--output-dir` | `-o` | Specify output directory |
-
-## Test Commands
-
-### Run Individual Test
-
-```bash
-# Run primary falsification test
-python -m apgi_framework.cli run-test primary --trials 1000
-
-# Run consciousness without ignition test
-python -m apgi_framework.cli run-test consciousness-without-ignition --trials 1000
-
-# Run threshold insensitivity test
-python -m apgi_framework.cli run-test threshold-insensitivity
-
-# Run soma-bias test
-python -m apgi_framework.cli run-test soma-bias --participants 100
-```
-
-**Test Options:**
-
-| Option | Type | Range | Default | Description |
-| --- | --- | --- | --- | --- |
-| `--trials` | `-n` | 100-10000 | 1000 | Number of trials |
-| `--participants` | `-p` | 10-1000 | 100 | Number of participants |
-| `--seed` | | positive int | None | Random seed |
-| `--config` | `-c` | path | None | Configuration file |
-
-### Run Batch Tests
-
-```bash
-# Run all tests in batch
-python -m apgi_framework.cli run-batch --all-tests
-
-# Run specific tests in batch
-python -m apgi_framework.cli run-batch --tests primary soma-bias
-
-# Run in parallel (experimental)
-python -m apgi_framework.cli run-batch --tests primary --parallel
-```
-
-### Advanced Batch Test Execution
-
-```bash
-# Run specific test files
-python -m apgi_framework.cli batch-test --test-paths tests/test_core.py tests/test_cli.py
-
-# Run tests with specific markers
-python -m apgi_framework.cli batch-test --markers unit integration
-
-# Run with keywords filter
-python -m apgi_framework.cli batch-test --keywords "agent or cli"
-
-# Parallel execution with custom workers
-python -m apgi_framework.cli batch-test --parallel --max-workers 8 --timeout 600
-
-# Generate HTML report
-python -m apgi_framework.cli batch-test --report report.html
-```
-
-**Advanced Batch Options:**
-
-| Option | Type | Range | Default | Description |
-| --- | --- | --- | --- | --- |
-| `--test-paths` | | paths | None | Specific test file paths |
-| `--markers` | | unit, integration, research, core, slow, neural, behavioral | None | Test markers |
-| `--keywords` | | string | None | Keyword patterns |
-| `--parallel` | | flag | True | Run tests in parallel |
-| `--sequential` | | flag | False | Run tests sequentially |
-| `--max-workers` | | 1-64 | auto | Maximum parallel workers |
-| `--timeout` | | 1-3600 | 600 | Timeout per test (seconds) |
-| `--failfast` | | flag | False | Stop on first failure |
-| `--report` | | path | None | Output path for HTML report |
-
-### Enhanced Test Execution
-
-```bash
-# Run tests by category
-python -m apgi_framework.cli run-tests --categories unit integration
-
-# Run tests by module
-python -m apgi_framework.cli run-tests --modules core clinical neural
-
-# Run with coverage
-python -m apgi_framework.cli run-tests --coverage --coverage-report html
-
-# Quiet mode with progress bar
-python -m apgi_framework.cli run-tests --quiet --progress bar
-```
-
-## Test Result Management
-
-```bash
-# List recent test results
-python -m apgi_framework.cli test-results --list
-
-# Show specific test result details
-python -m apgi_framework.cli test-results --show session_123.json
-
-# Re-run failed tests from previous run
-python -m apgi_framework.cli test-results --rerun-failed session_123.json
-
-# Clean old test results
-python -m apgi_framework.cli test-results --clean
-```
-
-## Test Analysis
-
-```bash
-# Generate performance report for last 30 days
-python -m apgi_framework.cli test-analysis --performance-report --days 30
-
-# Show performance trends
-python -m apgi_framework.cli test-analysis --trends --days 60
-
-# Analyze failure patterns
-python -m apgi_framework.cli test-analysis --failures --days 30
-
-# Export analysis results
-python -m apgi_framework.cli test-analysis --performance-report --export results.json --format json
-```
-
-## Test Coverage
-
-```bash
-# Analyze coverage gaps
-python -m apgi_framework.cli test-coverage --analyze
-
-# Generate missing tests
-python -m apgi_framework.cli test-coverage --generate
-
-# Generate coverage report
-python -m apgi_framework.cli test-coverage --report
-
-# Custom threshold and format
-python -m apgi_framework.cli test-coverage --report --threshold 85 --format html
-```
-
-**Coverage Options:**
-
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `--analyze` | flag | | Analyze test coverage gaps |
-| `--generate` | flag | | Generate missing tests |
-| `--report` | flag | | Generate coverage report |
-| `--output-dir` | path | `generated_tests` | Output directory for generated tests |
-| `--report-file` | path | `coverage_report.md` | Output file for report |
-| `--threshold` | 0-100 | 90.0 | Coverage threshold percentage |
-| `--format` | html, xml, json, text | html | Report format |
-| `--include-patterns` | paths | None | File patterns to include |
-| `--exclude-patterns` | paths | None | File patterns to exclude |
-
-## Test Organization
-
-```bash
-# Discover all tests
-python -m apgi_framework.cli organize-tests --discover
-
-# Categorize discovered tests
-python -m apgi_framework.cli organize-tests --categorize
-
-# List test categories
-python -m apgi_framework.cli organize-tests --list-categories
-
-# List test modules
-python -m apgi_framework.cli organize-tests --list-modules
-
-# List available tags
-python -m apgi_framework.cli organize-tests --list-tags
-
-# Export test tree to JSON
-python -m apgi_framework.cli organize-tests --export-tree test_tree.json
-```
-
-## Configuration Commands
-
-### Generate Configuration
-
-```bash
-# Generate default configuration
-python -m apgi_framework.cli generate-config --output config.json
-
-# Generate minimal configuration
-python -m apgi_framework.cli generate-config --template minimal --output minimal.json
-
-# Generate comprehensive configuration
-python -m apgi_framework.cli generate-config --template comprehensive --output full.json
-```
-
-**Configuration Templates:**
-
-| Template | Description |
+| Command | Purpose |
 | --- | --- |
-| `default` | Standard APGI parameters (threshold=0.35, steepness=5.0, n_trials=1000) |
-| `minimal` | Minimal configuration for quick testing |
-| `comprehensive` | Full configuration with detailed logging and plots |
+| `run-test` | Run one falsification test |
+| `run-batch` | Run several falsification tests |
+| `generate-config` | Write a configuration file |
+| `validate-system` | Check that all components work |
+| `status` | Show the system status |
+| `set-params` | Check a set of parameters (not saved) |
+| `run-tests`, `batch-test` | Run the software tests |
+| `test-results` | List, show or repeat saved test runs |
+| `test-analysis` | Trends and failures over time |
+| `test-coverage` | Coverage gaps and reports |
+| `organize-tests` | List and categorize the software tests |
 
-**Default Configuration includes:**
+`run-test` and `run-batch` test the theory's criteria on simulated data. The commands with `tests` in the name run the software test suite.
 
-- APGI Parameters: extero_precision, intero_precision, extero_error, intero_error, somatic_gain, threshold, steepness
-- Experimental Config: n_trials, n_participants, random_seed, output_directory, log_level, p3b_threshold, gamma_plv_threshold, bold_z_threshold, pci_threshold, alpha_level, effect_size_threshold, power_threshold
+## Global options
 
-## System Commands
+Global options go **before** the command.
 
-### Validate System
+| Option | Meaning |
+| --- | --- |
+| `--config`, `-c` | JSON configuration file |
+| `--log-level`, `-l` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `--output-dir`, `-o` | Directory for the result files of `run-test` and `run-batch` |
+| `--help`, `-h` | Help. After a command, the help for that command |
 
 ```bash
-# Basic system validation
-python -m apgi_framework.cli validate-system
-
-# Detailed validation results
-python -m apgi_framework.cli validate-system --detailed
+python -m apgi_framework.cli --output-dir results/pilot run-test primary   # correct
+python -m apgi_framework.cli run-test primary --output-dir results/pilot   # error, exit code 2
 ```
 
-### Show Status
+`run-test` also accepts `--config` after the command.
+
+## Falsification tests
+
+### run-test
+
+```text
+python -m apgi_framework.cli run-test TEST_TYPE [options]
+```
+
+| Test type | Question |
+| --- | --- |
+| `primary` | Do ignition signatures and consciousness dissociate? |
+| `consciousness-without-ignition` | Are there conscious reports without ignition signatures? |
+| `threshold-insensitivity` | Does the outcome depend on the signature thresholds? |
+| `soma-bias` | Does a somatic bias change the outcome? |
+
+| Option | Range | Default | Meaning |
+| --- | --- | --- | --- |
+| `--trials`, `-n` | 100–10,000 | 1,000 | Trials to simulate |
+| `--participants`, `-p` | 10–1,000 | 100 | Stored in the configuration. The current tests do not use it |
+| `--seed` | positive integer | none | Makes the result reproducible |
+| `--config`, `-c` | file | none | Configuration file |
 
 ```bash
-# Display system status
+python -m apgi_framework.cli run-test primary --trials 5000 --seed 42
+```
+
+The result is saved as `<output directory>/<test type>_result_<timestamp>.json`.
+
+### run-batch
+
+| Option | Meaning |
+| --- | --- |
+| `--all-tests` | Run all four tests |
+| `--tests` | Run the tests you name |
+| `--parallel` | Run them in parallel (experimental) |
+
+```bash
+python -m apgi_framework.cli run-batch --all-tests
+python -m apgi_framework.cli run-batch --tests primary soma-bias
+```
+
+Give `--all-tests` or `--tests`. A batch uses each test's own number of trials: 1,000 for `primary` and 100 for the others. The results go to one file, `batch_results_<timestamp>.json`.
+
+## Configuration
+
+### generate-config
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--output` | `apgi_config.json` | File to write |
+| `--template` | `default` | `default`, `minimal` or `comprehensive` |
+
+```bash
+python -m apgi_framework.cli generate-config --template comprehensive --output config.json
+python -m apgi_framework.cli --config config.json run-test primary
+```
+
+### File format
+
+```json
+{
+  "apgi_parameters": {
+    "extero_precision": 2.0,
+    "intero_precision": 1.5,
+    "extero_error": 1.2,
+    "intero_error": 0.8,
+    "somatic_gain": 1.3,
+    "threshold": 0.35,
+    "steepness": 5.0
+  },
+  "experimental_config": {
+    "n_trials": 1000,
+    "n_participants": 100,
+    "random_seed": 42,
+    "output_directory": "results",
+    "log_level": "INFO",
+    "p3b_threshold": 5.0,
+    "gamma_plv_threshold": 0.3,
+    "bold_z_threshold": 3.1,
+    "pci_threshold": 0.4,
+    "alpha_level": 0.05,
+    "effect_size_threshold": 0.5,
+    "power_threshold": 0.8
+  }
+}
+```
+
+- You can leave out a whole section. If you include `apgi_parameters`, list all seven values.
+- If a file is missing or invalid, the framework continues with its defaults. An invalid file causes a warning, a missing one does not, so check the path.
+- For `run-test`, the command-line `--trials` (or its default of 1,000) replaces `n_trials` from the file.
+
+## System commands
+
+```bash
+python -m apgi_framework.cli validate-system
+python -m apgi_framework.cli validate-system --detailed
 python -m apgi_framework.cli status
 ```
 
-## Parameter Commands
+`validate-system --detailed` reports each component as PASS or FAIL: the mathematical engine, the neural simulators, the falsification tests and the data manager. Run it before a series of tests.
 
-### Set Parameters
+## Parameters
 
-```bash
-# Set threshold parameter
-python -m apgi_framework.cli set-params --threshold 0.35
-
-# Set multiple parameters
-python -m apgi_framework.cli set-params --extero-precision 2.0 --intero-precision 1.5 --threshold 0.5
-
-# Set steepness and somatic gain
-python -m apgi_framework.cli set-params --steepness 5.0 --somatic-gain 1.3
-```
-
-**Parameter Ranges:**
-
-| Parameter | Range | Description |
-| --- | --- | --- |
-| `--extero-precision` | 0.001-1000 | Exteroceptive precision |
-| `--intero-precision` | 0.001-1000 | Interoceptive precision |
-| `--threshold` | 0.25-0.85 (accepted: 0.01-10) | Threshold setpoint θ₀, AU |
-| `--steepness` | 2.0-7.5 (accepted: 0.1-10) | Sigmoid gain γ_sig |
-| `--somatic-gain` | -10.0 to 10.0 | Somatic marker gain |
-
-## Examples
-
-### Basic Usage
+### set-params
 
 ```bash
-# Run primary falsification test with 1000 trials
-python -m apgi_framework.cli run-test primary --trials 1000
-
-# Generate default configuration
-python -m apgi_framework.cli generate-config --output my_config.json
-
-# Validate system
-python -m apgi_framework.cli validate-system
-```
-
-### Advanced Usage
-
-```bash
-# Run batch test with parallel execution and custom workers
-python -m apgi_framework.cli batch-test --test-paths tests/test_core.py --parallel --max-workers 8 --timeout 600
-
-# Run tests by category with coverage
-python -m apgi_framework.cli run-tests --categories unit integration --coverage --coverage-report html
-
-# Analyze test results with trends
-python -m apgi_framework.cli test-analysis --trends --days 60 --export trends.json
-```
-
-### CI/CD Integration
-
-```bash
-# Run unit tests with JSON output
-python -m apgi_framework.cli batch-test --markers unit --report test_results.json
-
-# Validate deployment readiness
-python -m apgi_framework.cli validate-system
-
-# Generate coverage report
-python -m apgi_framework.cli test-coverage --report --format xml
-
-# Re-run only failed tests from previous run
-python -m apgi_framework.cli test-results --rerun-failed test_results.json
-```
-
-### Research Workflows
-
-```bash
-# Run all falsification tests
-python -m apgi_framework.cli run-batch --all-tests
-
-# Run with specific parameters
 python -m apgi_framework.cli set-params --threshold 0.35 --steepness 5.0
-python -m apgi_framework.cli run-test primary --trials 5000 --participants 200
-
-# Analyze failure patterns over time
-python -m apgi_framework.cli test-analysis --failures --days 90
 ```
 
-## Exit Codes
+This command changes the parameters only while it runs. Nothing is saved, and the next command starts from the defaults again. To keep values, put them in a configuration file.
 
-| Code | Meaning | Description |
-| --- | --- | --- |
-| 0 | Success | Command completed successfully |
-| 1 | General Error | Unspecified error occurred |
-| 2 | Invalid Usage | Invalid command-line arguments |
+| Parameter | Option | SSOT band or typical range | Accepted | Default |
+| --- | --- | --- | --- | --- |
+| Exteroceptive precision Πₑ | `--extero-precision` | 0.5–5.0 | 0.001–1,000 | 2.0 |
+| Interoceptive precision Πᵢ | `--intero-precision` | 0.5–5.0 | 0.001–1,000 | 1.5 |
+| Threshold θ₀, in AU | `--threshold` | 0.25–0.85 | 0.01–10 | 0.35 |
+| Sigmoid steepness | `--steepness` | 2.0–7.5 | 0.1–50 | 5.0 |
+| Somatic gain | `--somatic-gain` | 0.5–2.0 | −10 to 10 | 1.3 |
 
-## Validation Functions
+"Accepted" is what the command line lets through. Stay in the typical range for meaningful simulations.
 
-The CLI includes built-in validation for numeric arguments:
+What the parameters do in the model:
 
-- `trials`: Must be between 100 and 10000
-- `participants`: Must be between 10 and 1000
-- `threshold`: Must be between 0.5 and 10.0
-- `max-workers`: Must be between 1 and 64
-- `timeout`: Must be between 1 and 3600 seconds
-- `days`: Must be between 1 and 365
-- `coverage-threshold`: Must be between 0 and 100
-- `precision`: Must be between 0.001 and 1000
-- `steepness`: Must be between 0.1 and 50.0
-- `somatic-gain`: Must be between -10.0 and 10.0
+- **Precision:** higher values give prediction errors of that kind more weight.
+- **Threshold:** a higher value makes ignition less likely.
+- **Steepness:** a higher value makes the transition more all-or-none.
+- **Somatic gain:** a higher value strengthens the somatic modulation of interoceptive precision.
 
-## Troubleshooting
+The falsification tests draw their trials from fixed distributions. They do not read these parameters, so changing the threshold does not change a test result.
 
-### Common Issues
+## Test suite commands
 
-**Import errors**: Ensure APGI modules are properly installed (`pip install -e .`)
-**Permission errors**: Run with appropriate file system permissions
-**Timeout errors**: Increase timeout values for slow tests
+### run-tests
 
-### Getting Help
+| Option | Meaning |
+| --- | --- |
+| `--test-paths`, `--modules`, `--tags`, `--filter` | Choose tests |
+| `--categories` | `unit`, `integration`, `property`, `gui`, `performance` |
+| `--parallel`, `--sequential`, `--max-workers` | Parallel by default; 1–64 workers |
+| `--timeout` | 1–3,600 seconds per test, default 600 |
+| `--verbose`, `--quiet`, `--progress` | Progress style: `bar`, `dots` or `none` |
+| `--coverage`, `--coverage-report` | Report: `html`, `xml`, `json`, `text` or `none` |
+| `--save-results`, `--output-format`, `--output-file` | Format: `json`, `xml`, `html` or `text` |
 
 ```bash
-# Show general help
-python -m apgi_framework.cli --help
-
-# Show command-specific help
-python -m apgi_framework.cli run-test --help
-python -m apgi_framework.cli batch-test --help
-
-# Enable debug logging
-python -m apgi_framework.cli --log-level DEBUG run-test primary
+python -m apgi_framework.cli run-tests --categories unit --coverage --coverage-report html
 ```
 
-For more detailed documentation, see the [User Guide](USER-GUIDE.md).
+### batch-test
+
+| Option | Meaning |
+| --- | --- |
+| `--test-paths`, `--keywords` | Choose tests by file or name |
+| `--markers` | `unit`, `integration`, `research`, `core`, `slow`, `neural`, `behavioral` |
+| `--parallel`, `--sequential`, `--max-workers`, `--timeout` | As in `run-tests` |
+| `--failfast` | Stop at the first failure |
+| `--report` | Path for an HTML report |
+
+```bash
+python -m apgi_framework.cli batch-test --markers unit --failfast --report report.html
+```
+
+### test-results
+
+| Option | Meaning |
+| --- | --- |
+| `--list` | List recent results |
+| `--show FILE` | Show one result file |
+| `--rerun-failed FILE` | Repeat the failed tests of a run |
+| `--clean` | Remove old result files and temporary data |
+
+### test-analysis
+
+| Option | Meaning |
+| --- | --- |
+| `--performance-report`, `--trends`, `--failures` | Kind of analysis |
+| `--days` | Period, 1–365 days, default 30 |
+| `--test-name` | One test only |
+| `--export`, `--format` | Write the result to a `json` or `csv` file |
+
+### test-coverage
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--analyze`, `--generate`, `--report` | | Find gaps, generate missing tests, write a report |
+| `--threshold` | 90 | Percentage, 0–100 |
+| `--format` | `html` | `html`, `xml`, `json` or `text` |
+| `--output-dir` | `generated_tests` | Directory for generated tests |
+| `--report-file` | `coverage_report.md` | Report file |
+| `--root-path` | current directory | Code to analyze |
+| `--include-patterns`, `--exclude-patterns` | | File patterns |
+
+Review generated tests before you rely on them.
+
+### organize-tests
+
+| Option | Meaning |
+| --- | --- |
+| `--discover`, `--categorize` | Find and sort all tests |
+| `--list-categories`, `--list-modules`, `--list-tags` | List what exists |
+| `--export-tree FILE` | Write the test tree as JSON |
+| `--root-path` | Directory to search |
+
+For daily work, `make test-unit` and pytest are usually simpler. See the [testing guide](TESTING.md).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The command finished, or you stopped it with Ctrl+C |
+| 1 | An error occurred |
+| 2 | Invalid command or arguments |
+
+A falsified result is not an error: the exit code is still 0. Read `is_falsified` in the result file.
+
+```bash
+if python -m apgi_framework.cli validate-system; then
+    python -m apgi_framework.cli run-batch --all-tests
+fi
+```
+
+## Recipes
+
+A reproducible run, with its configuration next to the result:
+
+```bash
+mkdir -p results/experiment_001
+python -m apgi_framework.cli generate-config --output results/experiment_001/config.json
+python -m apgi_framework.cli \
+    --config results/experiment_001/config.json \
+    --output-dir results/experiment_001 \
+    run-test primary --trials 2000 --seed 42
+```
+
+The same test with several seeds, to see how much the simulated outcome varies:
+
+```bash
+for seed in 1 2 3 4 5; do
+    python -m apgi_framework.cli --output-dir "results/seed_$seed" \
+        run-test primary --trials 1000 --seed "$seed"
+done
+```
+
+More detail in the log:
+
+```bash
+python -m apgi_framework.cli --log-level DEBUG run-test primary --trials 100
+```

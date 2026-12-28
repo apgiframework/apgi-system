@@ -1,642 +1,273 @@
-# APGI Framework Troubleshooting Guide
+# Troubleshooting
 
-This guide provides solutions for common issues when using the APGI Framework.
+Find the symptom, then try the steps in order.
 
-## Table of Contents
+## Contents
 
-1. [Installation Issues](#installation-issues)
-2. [Import Errors](#import-errors)
-3. [Configuration Problems](#configuration-problems)
-4. [Test Execution Issues](#test-execution-issues)
-5. [GUI Problems](#gui-problems)
-6. [Performance Issues](#performance-issues)
-7. [Data Processing Errors](#data-processing-errors)
-8. [Statistical Analysis Problems](#statistical-analysis-problems)
-9. [Workflow Execution Issues](#workflow-execution-issues)
-10. [Getting Help](#getting-help)
+1. [First checks](#first-checks)
+2. [Installation and imports](#installation-and-imports)
+3. [Startup and validation](#startup-and-validation)
+4. [Configuration](#configuration)
+5. [Falsification tests](#falsification-tests)
+6. [Results and data files](#results-and-data-files)
+7. [GUI problems](#gui-problems)
+8. [Command line](#command-line)
+9. [Performance](#performance)
+10. [Software tests](#software-tests)
+11. [Reporting a problem](#reporting-a-problem)
 
-## Installation Issues
-
-### Python Version Compatibility
-
-**Problem**: Import errors or compatibility issues with Python version.
-
-**Symptoms**:
-
-- `SyntaxError` or `ImportError` on basic imports
-- Type annotation errors
-- Async/await syntax errors
-
-**Solutions**:
+## First checks
 
 ```bash
-# Check Python version (requires 3.8+)
 python --version
-
-# Use compatible Python version
-python3.9 -m pip install apgi-framework
-
-# Create virtual environment with correct Python
-python3.9 -m venv apgi_env
-source apgi_env/bin/activate
-pip install apgi-framework
+python -m apgi_framework.cli validate-system --detailed
+tail -n 50 results/apgi_framework.log
 ```
 
-### Dependency Installation Failures
+The Python version must be 3.11, 3.12 or 3.13. For more detail in the log, put `--log-level DEBUG` before the command.
 
-**Problem**: Package installation fails due to missing system dependencies.
+## Installation and imports
 
-**Symptoms**:
+### `pip install` fails
 
-- `pip install` fails with compilation errors
-- Import errors for compiled packages (numpy, scipy, h5py)
+1. Check the Python version.
+2. Use a new virtual environment and the pinned versions:
 
-**Solutions**:
+   ```bash
+   python3.12 -m venv venv
+   source venv/bin/activate      # Windows: .\venv\Scripts\activate
+   python -m pip install --upgrade pip
+   make install
+   ```
+
+3. If a package has to be compiled, install the build tools. On Debian or Ubuntu:
+
+   ```bash
+   sudo apt-get install python3-dev build-essential
+   ```
+
+Do not install with `sudo pip`. It can damage the Python installation of the system.
+
+### `ModuleNotFoundError`
+
+The usual cause is that the active Python is not the one with the packages. It shows for `apgi_framework`, but also for `yaml` or `scipy`.
 
 ```bash
-# Install system dependencies (Ubuntu/Debian)
-sudo apt-get update
-sudo apt-get install python3-dev build-essential
-sudo apt-get install libhdf5-dev liblapack-dev libblas-dev
-
-# Install system dependencies (macOS with Homebrew)
-brew install hdf5 lapack blas
-
-# Install in virtual environment
-python -m venv apgi_env
-source apgi_env/bin/activate
-pip install --upgrade pip setuptools wheel
-pip install apgi-framework
+which python
+python -c "import sys; print(sys.executable)"
 ```
 
-### Permission Errors
+If the path is not inside your virtual environment, activate it and run `make install` again.
 
-**Problem**: Installation fails due to insufficient permissions.
+### `No module named 'tkinter'`
 
-**Solutions**:
+| System | Command |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt-get install python3-tk` |
+| macOS with Homebrew | `brew install python-tk` |
+| Windows | Run the Python installer again and select "tcl/tk" |
+
+### A feature needs an optional package
+
+`make install` installs what most features need. For one more group:
 
 ```bash
-# Install for user only
-pip install --user apgi-framework
-
-# Use virtual environment (recommended)
-python -m venv apgi_env
-source apgi_env/bin/activate
-pip install apgi-framework
-
-# System-wide installation (requires sudo)
-sudo pip install apgi-framework
+pip install -e ".[neural]" -c requirements.lock
 ```
 
-## Import Errors
+The groups are listed in `pyproject.toml` under `[project.optional-dependencies]`.
 
-### Module Not Found
+## Startup and validation
 
-**Problem**: `ImportError: No module named 'apgi_framework'`
+### `System not initialized`
 
-**Solutions**:
+Call `initialize_system()` before you use the controller:
 
-```bash
-# Check installation
-pip list | grep apgi
+```python
+from apgi_framework.main_controller import MainApplicationController
 
-# Reinstall package
-pip uninstall apgi-framework
-pip install apgi-framework
-
-# Check Python path
-python -c "import sys; print('\n'.join(sys.path))"
-
-# Install in development mode
-git clone https://github.com/apgiframework/apgi-system.git
-cd apgi-system
-pip install -e .
+controller = MainApplicationController()
+controller.initialize_system()
+tests = controller.get_falsification_tests()
 ```
 
-### Tkinter Missing
+### Validation reports FAIL
 
-**Problem**: GUI components fail with tkinter import errors.
+1. Run `python -m apgi_framework.cli validate-system --detailed` to see which component fails.
+2. Repeat it without `--config`. If it passes, the configuration file is the cause.
+3. Test the equation on its own:
 
-**Solutions**:
+   ```python
+   from apgi_framework.core import APGIEquation
+
+   equation = APGIEquation()
+   print(equation.calculate_surprise(1.0, 0.8, 2.0, 1.5, 1.3))
+   ```
+
+4. Check the installation: `python -m apgi_framework.installation_validator`.
+
+## Configuration
+
+### The file seems to be ignored
+
+- Put `--config` before the command: `python -m apgi_framework.cli --config config.json run-test primary`.
+- Check the path. A missing file does not stop the program; it uses the defaults.
+- Look for `Failed to load config` in the output. An invalid file is replaced by the defaults.
+- Check the syntax: `python -m json.tool config.json`.
+
+### `Missing required parameter`
+
+A file with an `apgi_parameters` section must contain all seven parameters. Start from a complete file:
 
 ```bash
-# Install tkinter (Ubuntu/Debian)
-sudo apt-get install python3-tk
-
-# Install tkinter (macOS) - usually included
-# Check if available
-python -c "import tkinter; print('Tkinter available')"
-
-# Use CLI-only mode if GUI not needed
-export APGI_GUI_MODE=cli
+python -m apgi_framework.cli generate-config --output config.json
 ```
 
-### Optional Dependencies
+### A value is outside its range
 
-**Problem**: Features unavailable due to missing optional dependencies.
+See the [parameter table](CLI-REFERENCE.md#parameters). A threshold such as 3.5 comes from versions before SSOT v1.2; the band is now 0.25–0.85 AU. The REST API and the simulation read `config/default.yaml`, and [Configuration Validation](CONFIG-VALIDATION.md) explains how it is checked.
 
-**Solutions**:
+### `set-params` has no effect
 
-```bash
-# Install all optional dependencies
-pip install apgi-framework[all]
+The command does not save anything. Put the values in a configuration file.
 
-# Install specific optional groups
-pip install apgi-framework[ml]        # Machine learning
-pip install apgi-framework[neural]    # Neural data processing
-pip install apgi-framework[gui]       # GUI components
-pip install apgi-framework[web]       # Web interface
+## Falsification tests
+
+### A test takes too long
+
+Stop it with Ctrl+C and start with 100 trials. A primary test with 1,000 trials should take a few seconds.
+
+### Results differ between runs
+
+Without a seed, each run draws new random trials. Use `--seed`, or in Python:
+
+```python
+controller.config_manager.update_experimental_config(random_seed=42)
 ```
 
-## Configuration Problems
+### Results are always the same
 
-### Configuration File Not Found
+A seed is set, on the command line or as `random_seed` in the configuration file.
 
-**Problem**: Framework cannot find configuration file.
+### Changing the threshold does not change the result
 
-**Symptoms**:
+That is expected. The falsification tests do not read the model parameters.
 
-- `FileNotFoundError` on startup
-- Using default configuration unexpectedly
+### Statistical power says "not computed"
 
-**Solutions**:
+That is expected. The tests do not calculate it at present.
 
-```bash
-# Check configuration file location
-ls -la config/
+### Overflow or invalid value warnings
 
-# Create default configuration
-apgi config create default
+Return the parameters to their typical range, and keep the numerical checks on: `APGIEquation(numerical_stability=True)`.
 
-# Specify configuration file explicitly
-apgi --config /path/to/config.yaml command
+## Results and data files
 
-# Set environment variable
-export APGI_CONFIG=/path/to/config.yaml
-```
+### No result file
 
-### Invalid Configuration
+1. Look for `Results saved to` in the output. It gives the path.
+2. Put `--output-dir` before the command.
+3. Check that the directory is writable and the disk is not full: `ls -ld results` and `df -h`.
 
-**Problem**: Configuration file has syntax or validation errors.
+### `JSONDecodeError` when loading a result
 
-**Symptoms**:
+The file is damaged or incomplete. Check it with `python -m json.tool FILE`, look at its size, and run the test again if necessary.
 
-- `ValidationError` on configuration load
-- Unexpected behavior with default values
+### `KeyError` when reading a result
 
-**Solutions**:
+The four tests save different fields. Print `sorted(data)` to see what a file contains, and see [Understanding results](USER-GUIDE.md#understanding-results).
 
-```bash
-# Validate configuration
-apgi config validate config.yaml
+### A large data file does not fit in memory
 
-# Check YAML syntax
-python -c "import yaml; yaml.safe_load(open('config.yaml'))"
+Read it in parts:
 
-# Reset to defaults
-apgi config reset
-
-# Export template configuration
-apgi config export template.yaml
-```
-
-### Parameter Range Errors
-
-**Problem**: Configuration parameters outside valid ranges.
-
-**Solutions**:
-
-```bash
-# Check parameter specifications
-cat docs/APGI-Parameter-Specifications.md
-
-# Use parameter validator
-python -c "
-from apgi_framework.utils.parameter_validator import ParameterValidator
-validator = ParameterValidator()
-result = validator.validate_range('tau_S', 0.5)
-print(result)
-"
-
-# Reset problematic parameters
-apgi config set model.tau_S 0.5
-```
-
-## Test Execution Issues
-
-### Test Collection Errors
-
-**Problem**: Tests fail to collect or import.
-
-**Symptoms**:
-
-- `pytest` reports collection errors
-- Import errors during test discovery
-
-**Solutions**:
-
-```bash
-# Check test directory structure
-find tests/ -name "*.py" | head -10
-
-# Run specific test file
-python -m pytest tests/test_basic.py -v
-
-# Check for import issues
-python -c "import apgi_framework; print('Import successful')"
-
-# Update test dependencies
-pip install pytest hypothesis coverage
-```
-
-### Test Timeout
-
-**Problem**: Tests hang or exceed timeout limits.
-
-**Solutions**:
-
-```bash
-# Run with increased timeout
-python -m pytest --timeout=600
-
-# Run specific slow tests
-python -m pytest -k "not slow" --maxfail=5
-
-# Debug hanging test
-python -m pytest --pdb --tb=long tests/test_specific.py::TestClass::test_method
-```
-
-### Memory Issues During Testing
-
-**Problem**: Tests fail with memory errors.
-
-**Solutions**:
-
-```bash
-# Run tests with reduced parallelism
-python -m pytest -n 1
-
-# Increase system memory limits
-ulimit -v unlimited
-
-# Run memory profiling
-python -m pytest --profile-memory
-```
-
-## GUI Problems
-
-### GUI Won't Start
-
-**Problem**: Graphical interface fails to launch.
-
-**Symptoms**:
-
-- Import errors for tkinter or customtkinter
-- Display/server connection errors
-
-**Solutions**:
-
-```bash
-# Check GUI dependencies
-pip install customtkinter pillow pyautogui
-
-# Set display for headless systems
-export DISPLAY=:0
-
-# Use alternative GUI backend
-export APGI_GUI_BACKEND=qt
-
-# Launch in safe mode
-apgi gui --safe-mode
-```
-
-### GUI Freezes or Becomes Unresponsive
-
-**Problem**: Interface stops responding to input.
-
-**Solutions**:
-
-```bash
-# Check system resources
-top -p $(pgrep -f apgi)
-
-# Restart with debugging
-APGI_LOG_LEVEL=DEBUG apgi gui
-
-# Force quit and restart
-pkill -f apgi
-apgi gui
-```
-
-### Display/Rendering Issues
-
-**Problem**: GUI elements display incorrectly or not at all.
-
-**Solutions**:
-
-```bash
-# Update graphics drivers
-# Ubuntu/Debian
-sudo apt-get install mesa-utils
-glxinfo | grep "OpenGL version"
-
-# Check DPI scaling
-export QT_SCALE_FACTOR=1.0
-
-# Use software rendering
-export APGI_SOFTWARE_RENDER=1
-```
-
-## Performance Issues
-
-### Slow Execution
-
-**Problem**: Framework runs slower than expected.
-
-**Solutions**:
-
-```bash
-# Profile performance
-python -c "
-import cProfile
-cProfile.run('import apgi_framework; apgi_framework.run_quick_test()')
-"
-
-# Enable performance logging
-export APGI_PERFORMANCE_LOG=1
-
-# Optimize configuration
-apgi config set simulation.max_steps 1000
-apgi config set simulation.enable_plots false
-```
-
-### High Memory Usage
-
-**Problem**: Excessive memory consumption.
-
-**Solutions**:
-
-```bash
-# Monitor memory usage
-python -c "
-import psutil
-import os
-process = psutil.Process(os.getpid())
-print(f'Memory usage: {process.memory_info().rss / 1024 / 1024:.1f} MB')
-"
-
-# Reduce batch sizes
-apgi config set simulation.batch_size 100
-
-# Enable garbage collection
-python -c "import gc; gc.collect()"
-```
-
-### CPU Usage Issues
-
-**Problem**: High CPU utilization or throttling.
-
-**Solutions**:
-
-```bash
-# Check CPU usage
-top -p $(pgrep -f apgi)
-
-# Adjust parallelism
-apgi config set parallel.max_workers 2
-
-# Enable CPU affinity
-taskset -c 0-3 python -m apgi_framework
-```
-
-## Data Processing Errors
-
-### File Format Issues
-
-**Problem**: Data files cannot be read or parsed.
-
-**Solutions**:
-
-```bash
-# Check file format
-file data/experiment.csv
-
-# Validate data structure
-python -c "
-from apgi_framework.utils.data_validation import DataValidator
-validator = DataValidator()
-result = validator.validate_file_format('data/experiment.csv')
-print(result)
-"
-
-# Convert file formats
-pandas.read_csv('data.csv').to_json('data.json')
-```
-
-### Data Validation Failures
-
-**Problem**: Data fails validation checks.
-
-**Solutions**:
-
-```bash
-# Run data validation
-apgi validate data data.json
-
-# Check validation rules
-python -c "
-from apgi_framework.utils.data_validation import DataValidator
-validator = DataValidator()
-print('Validation rules:', validator.validation_rules)
-"
-
-# Fix common data issues
-# Remove outliers
-# Fill missing values
-# Normalize ranges
-```
-
-### Large Dataset Handling
-
-**Problem**: Performance issues with large datasets.
-
-**Solutions**:
-
-```bash
-# Process in chunks
-python -c "
+```python
 import pandas as pd
-chunk_size = 10000
-for chunk in pd.read_csv('large_data.csv', chunksize=chunk_size):
-    process_chunk(chunk)
-"
 
-# Use memory-efficient formats
-# Convert CSV to HDF5
-import pandas as pd
-df = pd.read_csv('data.csv')
-df.to_hdf('data.h5', key='data', mode='w')
+for chunk in pd.read_csv("large_data.csv", chunksize=10_000):
+    print(chunk.describe())
 ```
 
-## Statistical Analysis Problems
+## GUI problems
 
-### Convergence Issues
+### The GUI does not start
 
-**Problem**: Statistical models fail to converge.
+1. Check Tkinter and Matplotlib: `python -c "import tkinter, matplotlib"`.
+2. Start it from a terminal in the repository root with `make gui`, and read the error message.
+3. On a server or in a container there is no display. Use a virtual one: `xvfb-run -a make gui`.
 
-**Solutions**:
+### The window stops responding
+
+Lower the speed slider and the number of trials. For long tests, use the command line.
+
+### Plots stay empty
+
+- Simulation GUI: check that the simulation is running, not paused, then reset with F8.
+- Test GUI: plots appear only after a test has finished.
+
+The [GUI Guide](GUI-Guide.md) covers the controls.
+
+## Command line
+
+### `No module named apgi_framework.cli`
+
+Activate the virtual environment, or run the command from the repository root.
+
+### `unrecognized arguments: --output-dir`
+
+`--output-dir` and `--log-level` are global options. Put them before the command. The same applies to `--config`, except with `run-test`.
+
+### `invalid choice`
+
+The command name is wrong, for example `test` instead of `run-test`. See `python -m apgi_framework.cli --help`.
+
+## Performance
+
+| Symptom | What to do |
+| --- | --- |
+| Slow runs | Use fewer trials, do not use `DEBUG` logging, close other programs |
+| High memory use | Split the work into several runs and save each one. In the GUI, use a smaller buffer |
+| High CPU load | Lower `--max-workers`, and do not use `--parallel` |
+
+To see where the time goes:
 
 ```bash
-# Increase iteration limits
-apgi config set stats.max_iterations 10000
-
-# Adjust convergence criteria
-apgi config set stats.tolerance 1e-6
-
-# Use different optimization method
-apgi config set stats.optimizer lbfgs
+python -m cProfile -s cumulative -m apgi_framework.cli run-test primary --trials 1000 | head -40
 ```
 
-### Numerical Stability Issues
+## Software tests
 
-**Problem**: Numerical errors in calculations.
-
-**Solutions**:
+### Collection errors
 
 ```bash
-# Check numerical precision
-python -c "
-import numpy as np
-print('Machine epsilon:', np.finfo(float).eps)
-print('Numerical precision OK')
-"
-
-# Use higher precision
-apgi config set simulation.dtype float64
-
-# Enable numerical checks
-export APGI_NUMERICAL_CHECKS=1
+python -c "import apgi_framework"
+pytest tests/unit/test_module_deprecations.py --no-cov
 ```
 
-### Statistical Test Failures
+If the import fails, fix the installation first.
 
-**Problem**: Hypothesis tests return unexpected results.
+### Tests hang or need a display
 
-**Solutions**:
+GUI tests need a display. Use `xvfb-run -a pytest ...`, or leave them out with `-m "not gui"`. Leave slow tests out with `-m "not slow"`.
+
+### Find a failing test
 
 ```bash
-# Check test assumptions
-# Normality: Shapiro-Wilk test
-# Homoscedasticity: Levene's test
-# Independence: Durbin-Watson test
-
-# Use robust alternatives
-# t-test -> Mann-Whitney U test
-# ANOVA -> Kruskal-Wallis test
-
-# Check sample sizes
-apgi validate sample-sizes data.json
+pytest --lf --no-cov -x --tb=long
 ```
 
-## Workflow Execution Issues
+## Reporting a problem
 
-### Workflow Cancellation
+1. Search the [existing issues](https://github.com/apgiframework/apgi-system/issues).
+2. Try again in a new virtual environment with the latest version.
+3. Open an issue with:
+   - the exact command or the shortest code that shows the problem
+   - what you expected and what happened, with the full traceback
+   - the relevant lines of the log
+   - the output of this command:
 
-**Problem**: Cannot cancel long-running workflows.
+     ```bash
+     python -c "import platform, sys, numpy, scipy; print(sys.version, platform.platform(), numpy.__version__, scipy.__version__)"
+     ```
 
-**Solutions**:
-
-```bash
-# Cancel from another terminal
-apgi workflow cancel
-
-# Send interrupt signal
-kill -INT $(pgrep -f workflow)
-
-# Force termination (last resort)
-kill -9 $(pgrep -f workflow)
-```
-
-### Workflow State Corruption
-
-**Problem**: Workflows fail due to corrupted state.
-
-**Solutions**:
-
-```bash
-# Clean workflow state
-apgi workflow clean
-
-# Reset workflow configuration
-apgi workflow reset
-
-# Start fresh workflow
-apgi workflow run-quick
-```
-
-### Parallel Execution Issues
-
-**Problem**: Parallel workflows fail or hang.
-
-**Solutions**:
-
-```bash
-# Reduce parallelism
-apgi config set parallel.max_workers 2
-
-# Disable parallel execution
-apgi workflow run --no-parallel
-
-# Check for race conditions
-APGI_LOG_LEVEL=DEBUG apgi workflow run-parallel
-```
-
-## Getting Help
-
-### Diagnostic Information
-
-Collect system information for support:
-
-```bash
-# System information
-uname -a
-python --version
-pip list | grep apgi
-
-# Configuration
-apgi config show
-
-# Log files
-ls -la logs/
-tail -50 logs/*.log
-```
-
-### Support Channels
-
-1. **Documentation**: Check all guides in `docs/` directory
-2. **Issue Tracker**: GitHub issues for bugs and feature requests
-3. **Community**: Discussion forums and user groups
-4. **Professional Support**: Contact development team for enterprise support
-
-### Before Contacting Support
-
-1. Update to latest version
-2. Try in clean environment
-3. Collect diagnostic information
-4. Reproduce issue with minimal example
-5. Check existing issues and solutions
-
-### Emergency Procedures
-
-For critical system issues:
-
-1. **Stop all processes**: `pkill -f apgi`
-2. **Backup data**: Copy important files
-3. **Reset configuration**: `apgi config reset`
-4. **Clean reinstall**: Remove and reinstall package
-5. **Contact support**: Provide complete diagnostic information
-
----
-
-For detailed API documentation, see the [API Reference](api/index.md).
-For configuration help, see the [User Guide](USER-GUIDE.md).
+Remove personal data, participant data, tokens and passwords before you post. Do not describe security problems in a public issue; see the [security policies](SECURITY-POLICIES.md).

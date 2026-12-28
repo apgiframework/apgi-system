@@ -45,16 +45,10 @@ Welcome to the APGI System (Allostatic Precision-Gated Ignition Framework)! This
    - Download `APGI_System_Setup.exe` from the official distribution source
    - Save it to your Downloads folder
 
-   ![Windows Download](../assets/screenshots/windows_download.png)
-   *Screenshot: Downloading the installer*
-
 2. **Run the Installer**
    - Double-click `APGI_System_Setup.exe`
    - If Windows SmartScreen appears, click "More info" then "Run anyway"
    - The installer wizard will open
-
-   ![Windows SmartScreen](../assets/screenshots/windows_smartscreen.png)
-   *Screenshot: Windows SmartScreen warning (if applicable)*
 
 3. **Follow the Installation Wizard**
    - Click "Next" on the welcome screen
@@ -65,23 +59,14 @@ Welcome to the APGI System (Allostatic Precision-Gated Ignition Framework)! This
      - ✓ Create a Start Menu entry (recommended)
    - Click "Install" to begin installation
 
-   ![Windows Installer Wizard](../assets/screenshots/windows_installer_wizard.png)
-   *Screenshot: Installation wizard showing options*
-
 4. **Complete Installation**
    - Wait for the installation to complete (usually 1-2 minutes)
    - Click "Finish" to exit the installer
    - Optionally, check "Launch APGI System" to start immediately
 
-   ![Windows Installation Complete](../assets/screenshots/windows_install_complete.png)
-   *Screenshot: Installation completion screen*
-
 5. **Launch the Application**
    - From Desktop: Double-click the "APGI System" icon
    - From Start Menu: Search for "APGI System" and click to launch
-
-   ![Windows Application Running](../assets/screenshots/windows_app_running.png)
-   *Screenshot: APGI System main window on Windows*
 
 ### Method 2: Standalone Executable
 
@@ -111,31 +96,19 @@ Welcome to the APGI System (Allostatic Precision-Gated Ignition Framework)! This
    - Download `APGI_System.dmg` from the official distribution source
    - Save it to your Downloads folder
 
-   ![macOS Download](../assets/screenshots/macos_download.png)
-   *Screenshot: Downloading the .dmg file*
-
 2. **Open the Disk Image**
    - Double-click `APGI_System.dmg` to mount it
    - A new window will open showing the APGI System icon and an Applications folder shortcut
-
-   ![macOS DMG Window](../assets/screenshots/macos_dmg_window.png)
-   *Screenshot: DMG window with drag-to-install interface*
 
 3. **Install the Application**
    - Drag the "APGI System" icon to the "Applications" folder shortcut
    - Wait for the copy to complete (usually a few seconds)
    - You can now eject the disk image by right-clicking it in Finder and selecting "Eject"
 
-   ![macOS Drag to Install](../assets/screenshots/macos_drag_install.png)
-   *Screenshot: Dragging application to Applications folder*
-
 4. **First Launch**
    - Open Finder and go to Applications
    - Find "APGI System" in the list
    - Double-click to launch
-
-   ![macOS Applications Folder](../assets/screenshots/macos_applications.png)
-   *Screenshot: APGI System in Applications folder*
 
 5. **Security Prompt (First Launch Only)**
    - If you see "APGI System cannot be opened because it is from an unidentified developer":
@@ -147,16 +120,7 @@ Welcome to the APGI System (Allostatic Precision-Gated Ignition Framework)! This
      - Confirm by clicking "Open" in the dialog
    - The application will now launch and won't require this step again
 
-   ![macOS Gatekeeper](../assets/screenshots/macos_gatekeeper.png)
-   *Screenshot: macOS Gatekeeper security prompt*
-
-   ![macOS Privacy Settings](../assets/screenshots/macos_privacy_settings.png)
-   *Screenshot: Privacy & Security settings with "Open Anyway" button*
-
 **Alternative Method:** Right-click (or Control-click) the application and select "Open" from the menu. This bypasses Gatekeeper for the first launch.
-
-   ![macOS Application Running](../assets/screenshots/macos_app_running.png)
-   *Screenshot: APGI System main window on macOS*
 
 ---
 

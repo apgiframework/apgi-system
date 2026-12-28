@@ -115,7 +115,7 @@ class SimulationBenchmarks:
 class NeuralBenchmarks:
     def benchmark_oscillation_generation(self):
         """Benchmark neural oscillation generation."""
-        from apgi_simulation.neural.oscillations import OscillationEngine
+        from apgi_framework.neural.oscillations import OscillationEngine
 
         config = {
             "oscillations": {

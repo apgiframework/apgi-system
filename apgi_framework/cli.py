@@ -262,7 +262,13 @@ Examples:
             type=validate_positive_int,
             help="Random seed for reproducible results",
         )
-        test_parser.add_argument("--config", "-c", type=str, help="Path to configuration file")
+        test_parser.add_argument(
+            "--config",
+            "-c",
+            type=str,
+            default=argparse.SUPPRESS,  # keep a --config given before the command
+            help="Path to configuration file",
+        )
 
         batch_parser = subparsers.add_parser("run-batch", help="Run batch experiments")
         batch_parser.add_argument("--all-tests", action="store_true", help="Run all tests")
@@ -787,7 +793,7 @@ Examples:
         **Property 23f: Configuration management feature parity**
         """
         return {
-            "apgi_parameters": {"threshold": 3.5, "steepness": 2.0},
+            "apgi_parameters": {"threshold": 0.35, "steepness": 5.0},
             "experimental_config": {"n_trials": 100, "output_directory": "results"},
         }
 
@@ -873,6 +879,12 @@ Examples:
 
         if parsed_args.command in commands_needing_controller:
             self.initialize_controller(parsed_args.config)
+
+        if parsed_args.command in ("run-test", "run-batch") and parsed_args.output_dir:
+            if self.controller:
+                self.controller.config_manager.update_experimental_config(
+                    output_directory=parsed_args.output_dir
+                )
 
         # Map command names to instance method names
         command_method_map = {

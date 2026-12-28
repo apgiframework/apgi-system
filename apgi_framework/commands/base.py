@@ -24,6 +24,11 @@ class BaseCommand(ABC):
         """Execute the command logic."""
         pass
 
+    @staticmethod
+    def _format_metric(value: Any, digits: int = 3) -> str:
+        """Format a statistic, or say that the test did not compute it."""
+        return "not computed" if value is None else f"{value:.{digits}f}"
+
     def _display_test_result(self, result: Any, test_type: str) -> None:
         """Display individual test result."""
         self.logger.info(f"\n{'=' * 60}")
@@ -34,10 +39,10 @@ class BaseCommand(ABC):
             self.logger.info(
                 f"Falsification Status: {'FALSIFIED' if result.is_falsified else 'NOT FALSIFIED'}"
             )
-            self.logger.info(f"Confidence Level: {result.confidence_level:.3f}")
-            self.logger.info(f"Effect Size: {result.effect_size:.3f}")
-            self.logger.info(f"P-value: {result.p_value:.6f}")
-            self.logger.info(f"Statistical Power: {result.statistical_power:.3f}")
+            self.logger.info(f"Confidence Level: {self._format_metric(result.confidence_level)}")
+            self.logger.info(f"Effect Size: {self._format_metric(result.effect_size)}")
+            self.logger.info(f"P-value: {self._format_metric(result.p_value, 6)}")
+            self.logger.info(f"Statistical Power: {self._format_metric(result.statistical_power)}")
         else:
             self.logger.info(f"Result: {result}")
 
@@ -58,7 +63,9 @@ class BaseCommand(ABC):
             filename = output_dir / f"{test_type}_result_{timestamp}.json"
 
             # Convert result to dictionary for JSON serialization
-            if hasattr(result, "__dict__"):
+            if isinstance(result, dict):
+                result_dict = result
+            elif hasattr(result, "__dict__"):
                 result_dict = result.__dict__
             else:
                 result_dict = {"result": str(result)}

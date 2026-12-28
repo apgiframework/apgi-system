@@ -1,19 +1,26 @@
 # APGI System
 
-Comprehensive testing, simulation, and analysis platform for the Allostatic Precision-Gated Ignition (APGI) consciousness modeling framework.
+**APGI System** is the testing, simulation and analysis platform for the Allostatic Precision-Gated Ignition (APGI) consciousness modeling framework. It follows the APGI Single Source of Truth (SSOT) v1.2. See the [conformance record](docs/SSOT-V1.2-CONFORMANCE.md) for implementation status, test coverage and legacy items. APGI System provides tools for consciousness research, experimental paradigms and falsification testing. This repository contains the implementation, the integrated testing infrastructure and the GUI, REST API and Python interfaces.
 
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-5b6b7f)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/code-MIT-2a5db0)](LICENSE)
 [![DOI](https://img.shields.io/badge/Zenodo-10.5281%2Fzenodo.25024109-2a5db0)](https://doi.org/10.5281/zenodo.25024109)
 [![SSOT v1.2](https://img.shields.io/badge/SSOT-v1.2-5b6b7f)](docs/SSOT-V1.2-CONFORMANCE.md)
 
-[Quickstart](#quickstart) · [GUI](#gui-applications) · [API](#rest-api-usage) · [Python API](#programmatic-usage) · [Citation](#citation) · [Docs](docs/) · [Framework Family](https://github.com/apgiframework)
+[Quickstart](#quickstart) · [GUI](#1-gui-application-recommended-for-beginners) · [API](#2-rest-api-for-web-integration) · [Python API](#3-python-api-for-developers) · [Citation](#citation) · [Docs](docs/) · [Framework Family](https://github.com/apgiframework)
 
-**APGI System** is the reference implementation of the APGI consciousness modeling framework. It follows the APGI Single Source of Truth (SSOT) v1.2. See the [conformance record](docs/SSOT-V1.2-CONFORMANCE.md) for implementation status, test coverage, and legacy items.
+## How this repo relates to the other APGI repositories
 
----
-
-APGI System provides tools for consciousness research, experimental paradigms, and falsification testing. This repository contains the reference implementation, integrated testing infrastructure, and comprehensive GUI, REST API, and Python interfaces.
+- **[apgi-framework](https://github.com/apgiframework/apgi-framework):** the companion code for the four APGI papers, including their figure and simulation scripts.
+- **[apgi-implementation](https://github.com/apgiframework/apgi-implementation):** the reference implementation of the APGI v1.2 core, with the computation engine and the identifiability and recovery gates.
+- **[apgi-lean](https://github.com/apgiframework/apgi-lean):** the registry, the Lean proofs and the verification routines.
+- **[apgi-validation](https://github.com/apgiframework/apgi-validation):** the application layer: the registered protocol bundle, the validation and falsification protocols and the K-gate pipeline.
+- **[apgi-api](https://github.com/apgiframework/apgi-api):** the hosted REST API at `api.apgiframework.com` for the research pilot: consent, battery ingestion, scoring and norms.
+- **[apgi-research](https://github.com/apgiframework/apgi-research):** the desktop platform for paradigm simulations and human-supervised parameter tuning.
+- **[apgi-hardware](https://github.com/apgiframework/apgi-hardware):** the v1.2 core on an Arduino UNO Q, with hardware-in-the-loop apps and a verification bench.
+- **[APGI-Appendix](https://github.com/apgiframework/APGI-Appendix):** an iOS and macOS reference and learning app with a glossary, a bibliography and an illustrative simulator.
+- **[APGI-Explorer](https://github.com/apgiframework/APGI-Explorer):** an iOS and macOS self-report questionnaire app.
+- **apgi-system (this repository):** the testing, simulation and analysis platform, with a desktop GUI, a REST API server and a Python API.
 
 <div align="center">
 
@@ -27,30 +34,24 @@ APGI System provides tools for consciousness research, experimental paradigms, a
 
 </div>
 
----
-
-## Features
-
 - **Advanced Consciousness Modeling** — Active inference, predictive processing, allostatic regulation, and ignition dynamics
-- **Falsification Testing** — Hypotheses testing, parameter recovery, and statistical validation
+- **Falsification Testing** — Hypothesis testing, parameter recovery, and statistical validation
 - **Real-Time Visualization** — Interactive monitoring dashboards with live signal analysis
 - **Multiple Interfaces** — Desktop GUI, REST API, and programmatic Python API
 - **Device Integration** — EEG, ECG, and physiological signal acquisition
 - **Cross-Species Validation** — Comparative consciousness paradigms
 - **Comprehensive Testing** — 500+ unit, integration, property-based, and performance tests
 
----
-
 ## Quickstart
 
-### Installation (5 minutes)
+### Installation
 
 ```bash
 # Clone repository
 git clone https://github.com/apgiframework/apgi-system.git
 cd apgi-system
 
-# Install (Python 3.11+ required)
+# Install (requires Python 3.11 to 3.13)
 make install
 
 # Verify installation
@@ -70,6 +71,15 @@ make gui-assistant         # AI assistant
 make gui-states            # Psychological states analyzer
 ```
 
+### Starting the API Server
+
+```bash
+# Launch REST API on port 8000
+make run
+
+# Access documentation at http://localhost:8000/docs
+```
+
 ### Running Tests
 
 ```bash
@@ -82,46 +92,43 @@ make test-integration
 make test-coverage
 ```
 
-### Starting the API Server
+### System Requirements
+
+- **Python:** 3.11, 3.12, or 3.13 (3.14+ not yet supported due to compiled dependencies)
+- **Platform:** macOS, Linux, Windows
+- **Memory:** 4 GB minimum, 8 GB recommended
+- **Disk:** 2 GB for dependencies
+
+### Virtual Environment
+
+Always install into a virtual environment:
 
 ```bash
-# Launch REST API on port 8000
-make run
+# Create venv
+python3.12 -m venv venv
+source venv/bin/activate      # Linux/macOS
+# or
+.\venv\Scripts\activate        # Windows
 
-# Access documentation at http://localhost:8000/docs
+# Install system (uses pinned dependencies)
+make install
 ```
 
----
+### Optional Dependencies
 
-## Project Structure
+```bash
+# GUI components
+pip install -e ".[gui]"
 
+# API server
+pip install -e ".[api]"
+
+# Neural signal processing
+pip install -e ".[neural]"
+
+# All optional dependencies
+pip install -e ".[all]"
 ```
-apgi-system/
-├── apgi_framework/          # Core framework implementation
-│   ├── system.py            # Main APGI system
-│   ├── ignition/            # Ignition dynamics module
-│   ├── falsification/       # Falsification testing
-│   ├── protocols/           # Experimental protocols
-│   ├── gui/                 # GUI components
-│   ├── monitoring/          # Real-time monitoring
-│   ├── acquisition/         # Device acquisition
-│   └── neural/              # Neural signal processing
-├── apgi_gui/                # Component-based GUI architecture
-│   ├── main.py              # GUI entry point
-│   ├── components/          # Reusable UI components
-│   └── controllers/         # Business logic
-├── api/                     # FastAPI REST server
-├── tests/                   # Comprehensive test suite
-│   ├── unit/                # Unit tests
-│   ├── integration/         # Integration tests
-│   ├── acquisition/         # Acquisition tests
-│   └── property/            # Property-based tests
-├── examples/                # Usage examples
-├── docs/                    # Documentation
-└── Makefile                 # Command automation
-```
-
----
 
 ## Usage Guide
 
@@ -219,11 +226,19 @@ def sensory_input(t):
 results = system.run(duration_ms=5000.0, extero_input_fn=sensory_input)
 ```
 
----
+## Entry Points
+
+| Interface | Command | Purpose |
+|-----------|---------|---------|
+| **GUI** | `make gui` | Main desktop application |
+| **API** | `make run` | REST API server |
+| **CLI** | `python -m apgi_framework.cli` | Command-line tools |
+| **Python** | `from apgi_framework.system import APGISystem` | Programmatic access |
 
 ## Available Commands
 
 ### Application Commands
+
 ```bash
 make gui                # Main APGI GUI (Neural Activity & Metrics)
 make gui-main           # APGI Application GUI
@@ -237,6 +252,7 @@ make run                # FastAPI server (port 8000)
 ```
 
 ### Development Commands
+
 ```bash
 make install            # Install dependencies
 make lock               # Regenerate requirements.lock
@@ -251,12 +267,11 @@ make coverage-report    # Generate HTML coverage report
 ```
 
 ### Validation Commands
+
 ```bash
 make protocols-check    # Validate protocol specifications
 make policy             # Run repo-policy checks
 ```
-
----
 
 ## System Architecture
 
@@ -264,7 +279,7 @@ make policy             # Run repo-policy checks
 
 **Active Inference Engine**
 - Bayesian inference with variational free energy minimization
-- Hierarchical predictive processing (4 levels)
+- Hierarchical predictive processing (5 levels)
 - Precision-weighted prediction error computation
 
 **Ignition Dynamics**
@@ -281,8 +296,6 @@ make policy             # Run repo-policy checks
 - Multi-modal signal integration (EEG, ECG, etc.)
 - Offline-first recording with crash-safe storage
 - BIDS-EEG export support
-
----
 
 ## Testing
 
@@ -304,8 +317,6 @@ pytest --cov=apgi_framework --cov-report=html
 
 Coverage reports are generated in `htmlcov/index.html`.
 
----
-
 ## Documentation
 
 - **[Quick Start Guide](docs/QUICK-START-GUIDE.md)** — Get started in 5 minutes
@@ -316,61 +327,6 @@ Coverage reports are generated in `htmlcov/index.html`.
 - **[Examples](examples/)** — Code samples and notebooks
 
 Browse the [`docs/`](docs/) directory for the full documentation set.
-
----
-
-## Installation Details
-
-### System Requirements
-
-- **Python:** 3.11, 3.12, or 3.13 (3.14+ not yet supported due to compiled dependencies)
-- **Platform:** macOS, Linux, Windows
-- **Memory:** 4GB minimum, 8GB recommended
-- **Disk:** 2GB for dependencies
-
-### Virtual Environment
-
-Always install into a virtual environment:
-
-```bash
-# Create venv
-python3.12 -m venv venv
-source venv/bin/activate      # Linux/macOS
-# or
-.\venv\Scripts\activate        # Windows
-
-# Install system (uses pinned dependencies)
-make install
-```
-
-### Optional Dependencies
-
-```bash
-# GUI components
-pip install -e ".[gui]"
-
-# API server
-pip install -e ".[api]"
-
-# Neural signal processing
-pip install -e ".[neural]"
-
-# All optional dependencies
-pip install -e ".[all]"
-```
-
----
-
-## Entry Points
-
-| Interface | Command | Purpose |
-|-----------|---------|---------|
-| **GUI** | `make gui` | Main desktop application |
-| **API** | `make run` | REST API server |
-| **CLI** | `python -m apgi_framework.cli` | Command-line tools |
-| **Python** | `from apgi_framework.system import APGISystem` | Programmatic access |
-
----
 
 ## Troubleshooting
 
@@ -393,7 +349,7 @@ xvfb-run -a make gui
 - Reduce simulation speed slider
 - Close other applications
 - Check the System Metrics tab for resource usage
-- Use `make test-coverage` to run with profiling
+- Use `make test-coverage` to measure test coverage
 
 ### Memory Issues
 
@@ -411,23 +367,22 @@ curl http://localhost:8000/v1/health
 lsof -i :8000
 ```
 
----
+## APGI SSOT v1.2
 
-## Contributing
+- **Specification:** the APGI Single Source of Truth (SSOT) v1.2, published in the [APGI v1.2 archive](https://doi.org/10.5281/zenodo.25024109).
+- **Integration conformance:** `apgi_framework/ssot/core.py` is the only place where the canonical equations are written. The ignition threshold, the engines, the falsification tests and the GUIs all call it.
+- **Supported model variant:** the v1.2 minimal core. Defaults come from `CORE_DEFAULTS`, and the application runs at the declared operating point OP-V12 (γ_sig = 7.5, θ₀ = 0.62 AU, r_max = 10 s⁻¹).
+- **Test coverage:** `tests/unit/test_ssot_v1_2_conformance.py` covers TC-04 to 07, TC-09 to 14 and TC-17 to 19 in continuous integration. TC-21 and TC-26 are covered in part. TC-08, 15, 16 and 25 are not tested, and the remaining tests belong to other APGI repositories.
+- **Simulation behavior:** stochastic runs repeat exactly only within one platform and library version. Outputs are simulated, and no parameter has been fitted to participant data.
+- **Devices and participant data:** the hardware drivers have been tested only on simulated devices. The REST API is not ready for participant data: it cannot yet record consent and answers `403 CONSENT_REQUIRED`. For simulations, use the Python API (`APGISystem.step`).
+- **Legacy code:** modules marked LEGACY are outside the conformance claim. Do not use their output as an APGI v1.2 result.
+- **Limitations:** conformance means that the code computes the specified equations. It does not show that the theory is right, and nobody outside the project has reviewed it. APGI System is not a clinical tool.
 
-Contributions are welcome! To contribute:
+The full record is [`docs/SSOT-V1.2-CONFORMANCE.md`](docs/SSOT-V1.2-CONFORMANCE.md).
 
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Run `make format && make lint`
-5. Submit a pull request
+## Citation
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
-
----
-
----
+If you use APGI System in your research, please cite it using the identifiers below. The DOI is the APGI v1.2 archive; apgi-system has no software DOI of its own.
 
 <!-- identifiers:begin (generated by scripts/sync_identifiers.py; do not edit by hand) -->
 | Identifier | Value |
@@ -450,34 +405,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 ```
 <!-- identifiers:end -->
 
-## Citation
-
-If you use APGI System in your research, please cite:
-
-```bibtex
-@software{pesochin_apgi_system_2026,
-  title={APGI System: Allostatic Precision-Gated Ignition — testing and simulation platform},
-  author={Pesochin, Dimitry},
-  year={2026},
-  version={1.2.0},
-  doi={10.5281/zenodo.25024109},
-  url={https://github.com/apgiframework/apgi-system},
-  orcid={https://orcid.org/0009-0005-0328-2896}
-}
-```
-
----
-
 ## License
 
 **Code:** MIT License — see [LICENSE](LICENSE)
 
 **Documentation & Registry:** CC BY 4.0
-
----
-
-## Support
-
-- **Issues:** Report bugs on [GitHub Issues](https://github.com/apgiframework/apgi-system/issues)
-- **Discussions:** Join [GitHub Discussions](https://github.com/apgiframework/apgi-system/discussions)
-- **Email:** Contact the maintainers for research collaborations

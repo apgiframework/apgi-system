@@ -9,15 +9,15 @@ This document provides comprehensive information about accessibility features, W
 | Shortcut | Function | Context | Available In |
 | ---------- | ---------- | --------- | ------------- |
 | `Ctrl/Cmd + Q` | Quit application | Global | All GUIs |
-| `Ctrl/Cmd + N` | New session | Global | apgi_gui.py, Assistant_GUI.py |
+| `Ctrl/Cmd + N` | New session | Global | APGI_GUI.py, Assistant_GUI.py |
 | `Ctrl/Cmd + O` | Open configuration | Global | All GUIs |
 | `Ctrl/Cmd + S` | Save configuration | Global | All GUIs |
 | `Ctrl/Cmd + E` | Export data | Global | All GUIs |
-| `Ctrl/Cmd + R` | Reset simulation | Global | apgi_gui.py |
-| `F5` | Start simulation | Global | apgi_gui.py |
-| `F6` | Pause/Resume simulation | Global | apgi_gui.py |
-| `F7` | Stop simulation | Global | apgi_gui.py |
-| `F8` | Reset simulation | Global | apgi_gui.py |
+| `Ctrl/Cmd + R` | Reset simulation | Global | APGI_GUI.py |
+| `F5` | Start simulation | Global | APGI_GUI.py |
+| `F6` | Pause/Resume simulation | Global | APGI_GUI.py |
+| `F7` | Stop simulation | Global | APGI_GUI.py |
+| `F8` | Reset simulation | Global | APGI_GUI.py |
 | `F1` | Show help | Global | All GUIs |
 | `F11` | Toggle fullscreen | Global | All GUIs |
 | `Ctrl/Cmd + +` | Zoom in | Global | All GUIs |
@@ -212,7 +212,7 @@ accessibility:
 
 ## GUI-Specific Accessibility Features
 
-### APGI Main GUI (apgi_gui.py)
+### APGI Main GUI (APGI_GUI.py)
 
 #### Keyboard Navigation Features
 

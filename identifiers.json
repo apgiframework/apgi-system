@@ -16,7 +16,12 @@
   "repository": "https://github.com/apgiframework/apgi-system",
   "related_repositories": [
     "https://github.com/apgiframework/apgi-framework",
-    "https://github.com/apgiframework/apgi-lean"
+    "https://github.com/apgiframework/apgi-lean",
+    "https://github.com/apgiframework/apgi-implementation",
+    "https://github.com/apgiframework/apgi-validation",
+    "https://github.com/apgiframework/apgi-api",
+    "https://github.com/apgiframework/apgi-research",
+    "https://github.com/apgiframework/apgi-hardware"
   ],
   "placeholder_orgs": [
     "your-org"

@@ -1,642 +1,198 @@
-# APGI Framework Tutorials
+# Tutorials
 
-## Tutorial 1: Getting Started with Your First Experiment
+Six exercises, from a first simulation to a batch of runs. Install the software first with the [Quick Start Guide](QUICK-START-GUIDE.md), and run all commands from the repository root.
 
-### Tutorial 1 Learning Objective
+1. [Explore the model in the GUI](#tutorial-1-explore-the-model-in-the-gui)
+2. [Run a falsification test](#tutorial-2-run-a-falsification-test)
+3. [Analyze saved results](#tutorial-3-analyze-saved-results)
+4. [Record a parameter estimation session](#tutorial-4-record-a-parameter-estimation-session)
+5. [Check a Bayesian fit](#tutorial-5-check-a-bayesian-fit)
+6. [Automate a series of runs](#tutorial-6-automate-a-series-of-runs)
 
-Learn to set up and run a basic detection task experiment from start to finish.
+## Tutorial 1: Explore the model in the GUI
 
-### Tutorial 1 Requirements
+**You learn** how one parameter changes the simulated ignition events.
 
-- APGI Framework installed
-- Basic understanding of experimental psychology concepts
-- 15 minutes of time
+1. Start the GUI with `make gui`, and press **F5**.
+2. Wait 20 seconds. Open **Neural Activity** and note how often red ignition markers appear. This is your baseline.
+3. Raise **Ignition Threshold** and wait another 20 seconds. A higher threshold should make ignition rarer.
+4. Put the threshold back. Raise **Stress Level**, and watch allostatic load and metabolic reserves in **Interoception**.
+5. Press **F6** to pause, and **Ctrl+E** to export the data as CSV.
 
-### Step 1: Launch the Application
+The same in Python, without the GUI:
 
-1. __Start the APGI Framework__
+```python
+from apgi_framework.system import APGISystem
+
+system = APGISystem(config_path="config/default.yaml")
+results = system.run(duration_ms=2000.0)
+
+print("Ignitions:", results["ignition_count"])
+print("Metabolic reserves:", results["history"]["metabolic_reserves"][-1])
+```
+
+## Tutorial 2: Run a falsification test
+
+**You learn** how to run a reproducible test and read its result.
+
+1. Check the system:
 
    ```bash
-   python GUI-Launcher.py
+   python -m apgi_framework.cli validate-system
    ```
 
-2. __Choose Your Experience Level__
+2. Run the primary test with a fixed seed:
 
-   - Beginner: Recommended for first-time users
-   - Intermediate: Some familiarity with similar software
-   - Advanced: Skip basic tutorials
-
-3. __Complete the Welcome Wizard__
-
-   - Set your preferred data directory
-   - Choose default experiment settings
-   - Enable auto-save (recommended)
-
-### Step 2: Create a New Experiment
-
-1. __File → New Experiment__
-2. __Select Experiment Type__: Detection Task
-3. __Basic Configuration__:
-
-   ```text
-   Participant ID: P001
-   Session ID: S001
-   Number of Trials: 50
-   Modality: Visual
+   ```bash
+   python -m apgi_framework.cli --output-dir results/tutorial run-test primary --trials 1000 --seed 42
    ```
 
-4. __Advanced Settings__ (for now, keep defaults):
+3. Read the summary. The first line shows FALSIFIED or NOT FALSIFIED. The p-value and the effect size show how the decision was reached.
+4. Run the same command again. The numbers are the same because the seed is the same.
+5. Change the seed to 43. The numbers differ: this is the variation between simulated samples.
 
-   - Stimulus intensity range: 0.01 - 1.0
-   - Trial duration: 500ms
-   - Response window: 2000ms
+Remember that the trials are simulated. [Understanding results](USER-GUIDE.md#understanding-results) explains what you can and cannot conclude.
 
-### Step 3: Run the Experiment
+## Tutorial 3: Analyze saved results
 
-1. __Click "Start Experiment"__
-2. __Read Instructions__ carefully
-3. __Practice Trial__ (optional but recommended)
-4. __Main Experiment__:
-   - Focus on the center of the screen
-   - Press SPACEBAR when you see a stimulus
-   - Try to be as accurate as possible
-   - Don't worry about speed
+**You learn** how to load and compare result files. Do Tutorial 2 first.
 
-5. __Complete All Trials__ (approximately 5-10 minutes)
+```python
+import json
+from pathlib import Path
 
-### Step 4: Review Results
+import pandas as pd
 
-1. __Automatic Analysis__: Results appear immediately
-2. __Key Metrics to Understand__:
-   - __Threshold__: ~0.25 (stimulus intensity at 50% detection)
-   - __Confidence__: ±0.05 (statistical uncertainty)
-   - __Hit Rate__: ~50% (expected for threshold task)
-   - __Mean RT__: ~600ms (typical response time)
+rows = [
+    json.loads(path.read_text())
+    for path in sorted(Path("results/tutorial").glob("primary_result_*.json"))
+]
+table = pd.DataFrame(rows)[["timestamp", "n_trials", "is_falsified", "p_value", "effect_size"]]
 
-3. __Save Results__: File → Save As → "P001_Detection_001.json"
+print(table)
+table.to_csv("results/tutorial/summary.csv", index=False)
+```
 
-### What You Learned - Tutorial 1
+To plot the four kinds of trials of the last run:
 
-- How to create and configure an experiment
-- How to run a detection task
-- How to interpret basic results
-- How to save and organize data
+```python
+import matplotlib.pyplot as plt
 
----
+names = [
+    "both_present_rate",
+    "both_absent_rate",
+    "ignition_without_consciousness_rate",
+    "consciousness_without_ignition_rate",
+]
+plt.barh(names, [rows[-1][name] for name in names])
+plt.xlabel("Share of simulated trials")
+plt.tight_layout()
+plt.savefig("results/tutorial/rates.png", dpi=300)
+```
 
-## Tutorial 2: Data Analysis and Visualization
+`examples/03_custom_analysis_saved_results.py` shows a longer analysis.
 
-### Tutorial 2 Learning Objective
+## Tutorial 4: Record a parameter estimation session
 
-Learn to analyze experimental data and create meaningful visualizations.
+**You learn** the order of the three tasks and what each one measures.
 
-### Tutorial 2 Requirements
+1. Start the parameter estimation GUI:
 
-- Completed Tutorial 1
-- Have experimental data available
-- 20 minutes of time
-
-### Step 1: Import Your Data
-
-1. __File → Open__ → Select your experiment file
-2. __Switch to Analysis Tab__
-3. __Data Import Options__:
-   - Auto-detect columns (recommended)
-   - Preview data before import
-   - Handle missing values
-
-### Step 2: Basic Statistical Analysis
-
-1. __Descriptive Statistics__:
-   - Click "Analyze → Descriptive Statistics"
-   - Select variables: Response Time, Accuracy
-   - View results: Mean, SD, Min, Max
-
-2. __Response Time Analysis__:
-   - __Analyze → Response Times__
-   - __Distribution__: Histogram with normal curve overlay
-   - __Outliers__: Box plot with outlier detection
-   - __Summary__: Mean, median, IQR
-
-3. __Accuracy Analysis__:
-   - __Analyze → Accuracy__
-   - __Hit Rate__: Percentage of correct detections
-   - __Signal Detection__: d' and criterion calculations
-   - __Confidence__: Metacognitive awareness
-
-### Step 3: Create Visualizations
-
-1. __Psychometric Curve__:
-   - __Visualization → Psychometric Function__
-   - X-axis: Stimulus intensity
-   - Y-axis: Detection probability
-   - __Fit__: Logistic function with confidence intervals
-
-2. __Response Time Distribution__:
-   - __Visualization → Response Times__
-   - __Plot Type__: Histogram + density curve
-   - __Color__: Blue for correct, red for incorrect
-   - __Labels__: Add mean and median lines
-
-3. __Learning Curve__:
-   - __Visualization → Learning__
-   - __X-axis__: Trial number
-   - __Y-axis__: Response time or accuracy
-   - __Smoothing__: Moving average (window=10)
-
-### Step 4: Export Your Results
-
-1. __Figures__:
-   - Right-click any plot → Export
-   - __Format__: PNG (600 DPI) for publications
-   - __Naming__: Auto-generated with timestamp
-
-2. __Data Tables__:
-   - __File → Export Results__
-   - __Format__: CSV for Excel/SPSS
-   - __Content__: All analysis results
-
-### What You Learned - Tutorial 2
-
-- How to import and validate experimental data
-- How to perform basic statistical analyses
-- How to create publication-ready visualizations
-- How to export results for further analysis
-
----
-
-## Tutorial 3: Heartbeat Detection Task
-
-### Tutorial 3 Learning Objective
-
-Learn to set up and run an interoceptive awareness experiment.
-
-### Tutorial 3 Requirements
-
-- Completed Tutorials 1-2
-- Heart rate sensor (optional, can use simulation)
-- 25 minutes of time
-
-### Step 1: Equipment Setup
-
-1. __Heartbeat Sensor__ (if available):
-   - Connect sensor to USB port
-   - Test signal quality
-   - Verify R-peak detection
-
-2. __Simulation Mode__ (if no sensor):
-   - __Settings → Simulation Mode__
-   - __Heart Rate__: 70 BPM (default)
-   - __Variability__: 10% (realistic)
-
-### Step 2: Configure Heartbeat Detection
-
-1. __File → New Experiment__
-2. __Select__: Heartbeat Detection Task
-3. __Basic Settings__:
-
-   ```text
-   Participant ID: P001
-   Number of Trials: 60
-   Asynchrony Window: 300ms
-   Confidence Rating: 1-5 scale
+   ```bash
+   mkdir -p data
+   python -c "from pathlib import Path; from apgi_framework.gui import launch_gui; launch_gui(Path('data/tutorial.db'))"
    ```
 
-4. __Advanced Settings__:
-   - __Synchronous Trials__: 50%
-   - __Asynchronous Range__: 200-400ms
-   - __Tone Parameters__: 1000Hz, 50ms duration
-   - __Response Window__: 3000ms
+2. In **Session Setup**, enter `P001` as the participant and your name as the researcher. Click **Start New Session**.
+3. Run the **Detection Task**. The stimulus strength adapts, and the point of 50% detection estimates the threshold θ₀.
+4. Run the **Heartbeat Task**. The participant judges whether tones match their heartbeat. Sensitivity is described by d′, and response bias by the criterion. The task estimates interoceptive precision Πᵢ.
+5. Run the **Oddball Task**. It compares responses to interoceptive and exteroceptive deviants and estimates the somatic bias β.
+6. Watch **Monitoring** during each task, and click **End Session** at the end.
 
-### Step 3: Calibration
+Signal detection terms:
 
-1. __Run Calibration__ (automatic):
-   - Detect resting heart rate
-   - Test tone synchronization
-   - Adjust volume levels
+| Term | Meaning |
+| --- | --- |
+| Hit rate | Share of synchronous trials judged synchronous |
+| False alarm rate | Share of asynchronous trials judged synchronous |
+| d′ | Distance between the two in standard units. 0 means chance level |
+| Criterion | Tendency to answer one way, whatever the stimulus |
 
-2. __Practice Trials__:
-   - 5 synchronous trials
-   - 5 asynchronous trials
-   - Get familiar with the task
+The [GUI Guide](GUI-Guide.md#parameter-estimation-gui) lists the settings and the data quality checks. The hardware drivers have been tested only on simulated devices.
 
-### Step 4: Main Experiment
+## Tutorial 5: Check a Bayesian fit
 
-1. __Task Instructions__:
-   - "Listen for tones and judge if they occur with your heartbeat"
-   - "Rate your confidence in each judgment"
-   - "Respond as quickly and accurately as possible"
+**You learn** how to tell whether MCMC chains have converged before you read the estimates.
 
-2. __Trial Structure__:
+```python
+import numpy as np
 
-   ```text
-   1. Wait for tone (2-5 seconds)
-   2. Hear tone (synchronous or asynchronous)
-   3. Make judgment (Sync/Async)
-   4. Rate confidence (1-5)
-   5. Inter-trial interval (1-2 seconds)
-   ```
+from apgi_framework.analysis.parameter_estimation import ConvergenceDiagnosticsCalculator as Check
 
-3. __Monitoring__:
-   - Real-time heartbeat display
-   - Response accuracy tracking
-   - Confidence rating distribution
+rng = np.random.default_rng(42)
+good = rng.normal(0.5, 0.1, size=(4, 1000))              # four chains that agree
+bad = good + np.array([[0.0], [0.0], [0.0], [0.5]])      # one chain is somewhere else
 
-### Step 5: Analyze Results
+for name, chains in {"good": good, "bad": bad}.items():
+    r_hat = Check.compute_r_hat(chains)
+    ess = Check.compute_effective_sample_size(chains)
+    print(f"{name}: R-hat = {r_hat:.3f}, effective sample size = {ess:.0f}")
+```
 
-1. __Signal Detection Analysis__:
-   - __d' (d-prime)__: Sensitivity to heartbeat synchrony
-   - __Criterion__: Response bias
-   - __Hit Rate__: Correct synchronous detection
-   - __False Alarm Rate__: Incorrect synchronous responses
+| Check | The framework accepts | If it fails |
+| --- | --- | --- |
+| R̂ | up to 1.01 | Run more iterations, check the model |
+| Effective sample size | at least 400 | Run more iterations |
+| Divergent transitions | 0 | Use a smaller step size or change the parameterization |
 
-2. __Metacognitive Analysis__:
-   - __Confidence-Accuracy Correlation__: Metacognitive awareness
-   - __Type 2 ROC__: Metacognitive sensitivity
-   - __Calibration__: Confidence accuracy
+Then:
 
-3. __Physiological Correlates__:
-   - __Heart Rate Variability__: During task performance
-   - __Pupil Dilation__: Cognitive load indicators
-   - __Response Times__: Decision processes
+- Look at the trace plots. The chains should overlap and show no trend.
+- Simulate data from the fitted model and compare them with the observed data.
+- Repeat the fit with other priors. A result that depends on the prior needs more data.
+- Compare models on the same data. A lower WAIC or a better leave-one-out score favors a model; it does not prove it.
 
-### Expected Results
+`IndividualParameterEstimator` and `JointParameterFitter` in `apgi_framework/analysis/parameter_estimation.py` fit one participant and a group.
 
-- __d' Range__: 0.5 - 2.0 (individual differences)
-- __Criterion__: Slightly conservative (negative values)
-- __Confidence-Accuracy Correlation__: 0.2 - 0.6
-- __Mean Response Time__: 800-1200ms
+## Tutorial 6: Automate a series of runs
 
-### What You Learned - Tutorial 3
+**You learn** how to repeat a test and summarize the runs.
 
-- How to set up physiological monitoring
-- How to design interoceptive awareness experiments
-- How to analyze signal detection data
-- How to assess metacognitive awareness
+```python
+from pathlib import Path
 
----
+import pandas as pd
 
-## Tutorial 4: Advanced Analysis with Bayesian Methods
+from apgi_framework.main_controller import MainApplicationController
 
-### Tutorial 4 Learning Objective
+rows = []
+for seed in range(1, 21):
+    controller = MainApplicationController()
+    controller.config_manager.update_experimental_config(random_seed=seed)
+    controller.initialize_system()
+    result = controller.get_falsification_tests()["primary"].run_test(n_trials=500)
+    rows.append({"seed": seed, "falsified": result.is_falsified, "p_value": result.p_value})
+    controller.shutdown_system()
 
-Learn to use Bayesian parameter estimation for more sophisticated analysis.
+table = pd.DataFrame(rows)
+Path("results").mkdir(exist_ok=True)
+table.to_csv("results/seeds.csv", index=False)
+print(f"Falsified in {table['falsified'].sum()} of {len(table)} runs")
+```
 
-### Tutorial 4 Requirements
+For larger designs, `examples/02_batch_processing_configurations.py` builds a grid of configurations, and `python -m apgi_framework.cli run-batch --all-tests` runs all four tests.
 
-- Completed Tutorials 1-3
-- Basic understanding of Bayesian statistics
-- 30 minutes of time
+Good practice for a study:
 
-### Step 1: Bayesian Parameter Estimation
+1. Write down the analysis plan before you collect data.
+2. Test the analysis on simulated data first.
+3. Keep configurations and scripts in version control.
+4. Report every run.
 
-1. __Load Multiple Sessions__:
-   - __File → Import Multiple__
-   - Select 3-5 sessions from same participant
-   - __Merge__: Combine data for hierarchical analysis
+## Where next
 
-2. __Configure Bayesian Analysis__:
-   - __Analysis → Bayesian Methods__
-   - __Model__: Hierarchical psychometric function
-   - __Priors__: Weakly informative (default)
-   - __Sampling__: MCMC with 10,000 samples
-
-3. __Run Analysis__:
-   - __Convergence Check__: Gelman-Rubin statistic
-   - __Effective Sample Size__: >1000 per parameter
-   - __Trace Plots__: Visual inspection
-
-### Step 2: Model Comparison
-
-1. __Alternative Models__:
-   - __Model 1__: Standard psychometric function
-   - __Model 2__: Lapse rate included
-   - __Model 3__: Individual differences
-
-2. __Model Evidence__:
-   - __WAIC__: Watanabe-Akaike Information Criterion
-   - __LOO__: Leave-one-out cross-validation
-   - __Bayes Factors__: Model comparison
-
-3. __Model Averaging__:
-   - __Weighted Average__: Based on model evidence
-   - __Parameter Estimates__: Model-averaged posteriors
-   - __Uncertainty__: Incorporates model uncertainty
-
-### Step 3: Predictive Analysis
-
-1. __Posterior Predictive Checks__:
-   - __Simulate Data__: From posterior distributions
-   - __Compare__: Simulated vs. observed data
-   - __Assess__: Model fit and adequacy
-
-2. __Cross-Validation__:
-   - __Leave-One-Out__: Predict held-out sessions
-   - __Performance Metrics__: Predictive accuracy
-   - __Generalization__: To new conditions
-
-### Step 4: Advanced Visualizations
-
-1. __Posterior Distributions__:
-   - __Density Plots__: Parameter posteriors
-   - __Credible Intervals__: 95% highest density
-   - __Trace Plots__: MCMC convergence
-
-2. __Model Comparison Plots__:
-   - __WAIC Comparison__: Model ranking
-   - __Bayes Factors__: Evidence strength
-   - __Posterior Predictives__: Model fits
-
-3. __Hierarchical Results__:
-   - __Individual Parameters__: Participant-level
-   - __Group Parameters__: Population-level
-   - __Shrinkage__: Individual to group
-
-### What You Learned - Tutorial 4
-
-- How to implement Bayesian parameter estimation
-- How to compare competing models
-- How to assess model fit and predictive validity
-- How to visualize Bayesian analysis results
-
----
-
-## Tutorial 5: Real-time Monitoring and Live Experiments
-
-### Tutorial 5 Learning Objective
-
-Learn to set up real-time monitoring for live experiment tracking.
-
-### Tutorial 5 Requirements
-
-- Completed previous tutorials
-- Multiple monitors (recommended)
-- 20 minutes of time
-
-### Step 1: Set Up Monitoring Dashboard
-
-1. __Tools → Real-time Monitoring__
-2. __Configure Dashboard Layout__:
-   - __Panel 1__: Live EEG signal
-   - __Panel 2__: Response times
-   - __Panel 3__: Accuracy tracking
-   - __Panel 4__: System resources
-
-3. __Update Settings__:
-   - __Refresh Rate__: 10 Hz (default)
-   - __Buffer Size__: 1000 samples
-   - __Alerts__: Enable threshold alerts
-
-### Step 2: Configure Live Data Streams
-
-1. __EEG Monitoring__:
-   - __Device Selection__: Choose EEG device
-   - __Channel Configuration__: 8-channel setup
-   - __Filter Settings__: 1-40 Hz bandpass
-   - __Artifact Detection__: Automatic rejection
-
-2. __Behavioral Tracking__:
-   - __Response Collection__: Real-time logging
-   - __Performance Metrics__: Online calculation
-   - __Adaptive Parameters__: Dynamic adjustment
-
-3. __System Monitoring__:
-   - __CPU Usage__: Resource tracking
-   - __Memory Usage__: RAM monitoring
-   - __Disk Space__: Storage availability
-   - __Network Status__: Connection health
-
-### Step 3: Run Live Experiment
-
-1. __Start Monitoring__:
-   - __Begin Recording__: All data streams
-   - __Check Signals__: Verify data quality
-   - __Test Alerts__: Confirm notification system
-
-2. __Launch Experiment__:
-   - __File → New Experiment__
-   - __Enable Live Mode__: Real-time analysis
-   - __Start Task__: Begin data collection
-
-3. __Monitor Progress__:
-   - __Signal Quality__: EEG amplitude and noise
-   - __Performance__: Online accuracy and RT
-   - __System Health__: Resource utilization
-   - __Alerts__: Automatic notifications
-
-### Step 4: Real-time Analysis
-
-1. __Online Processing__:
-   - __Feature Extraction__: Real-time EEG features
-   - __Classification__: Online pattern detection
-   - __Adaptive Staircase__: Dynamic parameter adjustment
-
-2. __Quality Control__:
-   - __Artifact Detection__: Automatic bad trial detection
-   - __Signal Quality__: Online quality metrics
-   - __Data Integrity__: Continuous validation
-
-3. __Intervention Rules__:
-   - __Threshold Alerts__: Performance degradation
-   - __System Alerts__: Resource exhaustion
-   - __Data Alerts__: Quality issues
-
-### Step 5: Export and Analysis
-
-1. __Live Data Export__:
-   - __Continuous Export__: Real-time data saving
-   - __Backup System__: Automatic redundancy
-   - __Compression__: Efficient storage
-
-2. __Post-Experiment Analysis__:
-   - __Quality Metrics__: Data quality assessment
-   - __Performance Summary__: Live vs. offline analysis
-   - __System Optimization__: Resource usage analysis
-
-### What You Learned - Tutorial 5
-
-- How to set up real-time monitoring
-- How to configure live data streams
-- How to run experiments with live feedback
-- How to implement quality control systems
-
----
-
-## Tutorial 6: Batch Processing and Automation
-
-### Tutorial 6 Learning Objective
-
-Learn to automate experiment processing for large datasets.
-
-### Tutorial 6 Requirements
-
-- Completed previous tutorials
-- Multiple experiment files
-- 25 minutes of time
-
-### Step 1: Set Up Batch Processing
-
-1. __Tools → Batch Processing__
-2. __Select Files__:
-   - __Directory__: Choose experiment folder
-   - __File Pattern__: *.json (experiment files)
-   - __Recursive__: Include subdirectories
-
-3. __Configure Pipeline__:
-   - __Step 1__: Data validation
-   - __Step 2__: Preprocessing
-   - __Step 3__: Analysis
-   - __Step 4__: Visualization
-   - __Step 5__: Export
-
-### Step 2: Define Processing Rules
-
-1. __Data Validation__:
-   - __Required Fields__: Participant ID, session, responses
-   - __Data Types__: Numeric, categorical, temporal
-   - __Quality Checks__: Missing values, outliers
-
-2. __Preprocessing Rules__:
-   - __Response Time Filtering__: 200-3000ms
-   - __Accuracy Thresholds__: Minimum performance
-   - __Artifact Rejection__: EEG quality criteria
-
-3. __Analysis Parameters__:
-   - __Statistical Tests__: Pre-specified analyses
-   - __Model Selection__: Automatic model comparison
-   - __Correction Methods__: Multiple comparison correction
-
-### Step 3: Execute Batch Processing
-
-1. __Start Processing__:
-   - __Parallel Processing__: Use multiple cores
-   - __Progress Tracking__: Real-time updates
-   - __Error Handling__: Continue on errors
-
-2. __Monitor Progress__:
-   - __Current File__: Processing status
-   - __Completion Rate__: Percentage done
-   - __Time Estimate__: Remaining time
-   - __Error Log__: Processing issues
-
-### Step 4: Review Batch Results
-
-1. __Summary Report__:
-   - __Files Processed__: Total and successful
-   - __Error Summary__: Types and frequencies
-   - __Quality Metrics__: Data quality assessment
-
-2. __Aggregate Analysis__:
-   - __Group Statistics__: Across all participants
-   - __Individual Results__: Participant-level summaries
-   - __Comparative Analysis__: Between-group comparisons
-
-3. __Export Options__:
-   - __CSV Files__: Spreadsheet format
-   - __JSON Data__: Structured format
-   - __PDF Reports__: Summary documents
-   - __Database__: Direct database import
-
-### Step 5: Automation Scripting
-
-1. __Create Script__:
-
-   ```python
-   # Example batch processing script
-   from apgi_framework import BatchProcessor
-   
-   processor = BatchProcessor()
-   processor.add_directory('experiments/')
-   processor.set_analysis_pipeline(['validation', 'analysis', 'export'])
-   processor.run_parallel(cores=4)
-   ```
-
-2. __Schedule Automation__:
-   - __Daily Processing__: Automatic data processing
-   - __Weekly Reports__: Summary generation
-   - __Monthly Backup__: Data archiving
-
-### What You Learned - Tutorial 6
-
-- How to set up batch processing pipelines
-- How to define processing rules and validation
-- How to monitor and manage large-scale processing
-- How to automate repetitive analysis tasks
-
----
-
-## Quick Reference Cheat Sheet
-
-### Keyboard Shortcuts
-
-- __Ctrl+N__: New experiment
-- __Ctrl+O__: Open file
-- __Ctrl+S__: Save
-- __Ctrl+Shift+S__: Save As
-- __Ctrl+Z__: Undo
-- __Ctrl+Y__: Redo
-- __Ctrl+F__: Find
-- __Ctrl+H__: Replace
-- __F5__: Run experiment
-- __F1__: Help
-- __Esc__: Stop current operation
-
-### Common Workflows
-
-#### Quick Experiment Setup
-
-1. File → New → Detection Task
-2. Enter Participant ID
-3. Set Trials = 50
-4. Click Start
-
-#### Data Analysis
-
-1. File → Open → Select data
-2. Analysis Tab → Descriptive Statistics
-3. Visualization → Psychometric Curve
-4. File → Export Results
-
-#### Batch Processing
-
-1. Tools → Batch Processing
-2. Select directory
-3. Configure pipeline
-4. Click Run
-
-### Troubleshooting Quick Fixes
-
-|Problem|Solution|
-|-------|---------|
-|GUI not responding|Check memory usage, close other apps|
-|Can't import data|Verify file format and permissions|
-|Experiment crashes|Reduce trial count, check sensors|
-|Slow analysis|Enable parallel processing|
-
-### Default Settings
-
-|Parameter|Default|Recommended Range|
-|---------|-------|-----------------|
-|Trials|100|50-200|
-|Response Window|2000ms|1000-3000ms|
-|Stimulus Duration|500ms|100-1000ms|
-|Inter-trial Interval|1000ms|500-2000ms|
-
----
-
-__Congratulations!__ You've completed the APGI Framework tutorial series.
-
-You now have the skills to:
-
-- Design and run sophisticated experiments
-- Analyze data using advanced statistical methods
-- Create professional visualizations
-- Automate large-scale data processing
-- Monitor experiments in real-time
-
-For additional help and resources:
-
-- __Documentation__: `docs/` directory
-- __Community Forum__: <https://forum.apgi-framework.org>
-- __Video Tutorials__: <https://youtube.com/apgi-framework>
-- __Support__: <support@apgi-framework.org>
+- [User Guide](USER-GUIDE.md)
+- [CLI Reference](CLI-REFERENCE.md)
+- [Experimental Tasks](Experimental-Tasks.md)
+- [Examples](../examples/)
+- [Troubleshooting](TROUBLESHOOTING.md)
