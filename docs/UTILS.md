@@ -474,7 +474,7 @@ __Unique Characteristics__:
 
 - __Release-focused__ - specifically for managing software releases
 - __Git integration__ - integrates with version control workflows
-- __Automated building__ - handles PyPI package creation
+- __Automated building__ - builds the distribution packages
 - __Professional workflow__ - follows software release best practices
 
 __Differentiation__: The only file focused on release management and distribution workflows.

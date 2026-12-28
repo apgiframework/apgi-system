@@ -694,7 +694,9 @@ For updates and documentation: https://apgi-framework.org/docs
 
 ### 1. Install Software
 ```bash
-pip install apgi-framework
+git clone https://github.com/apgiframework/apgi-system.git
+cd apgi-system
+make install
 ```
 
 ### 2. Configure Hardware

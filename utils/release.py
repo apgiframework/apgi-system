@@ -243,7 +243,9 @@ class ReleaseManager:
 ## 📦 Installation
 
 ```bash
-pip install apgi-framework=={version}
+git clone --branch v{version} https://github.com/apgiframework/apgi-system.git
+cd apgi-system
+make install
 ```
 
 ## 🔧 Configuration
