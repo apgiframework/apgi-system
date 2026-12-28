@@ -19,6 +19,7 @@ except ImportError:
 
 from apgi_framework import platform_utils
 from apgi_framework.platform_utils import get_data_dir
+from apgi_framework.ssot.core import CORE_DEFAULTS, THETA0_BAND
 from apgi_framework.system import APGISystem
 from apgi_gui.theme_manager import get_theme_manager
 
@@ -362,13 +363,33 @@ class APGIGui:
             messagebox.showerror("Config Error", f"Failed to load config: {e}")
             return False
 
+    def _get_system_param(self, attr: str, default: Any = None) -> Any:
+        """Read a system parameter; ``ignition_threshold`` reads theta_0 in AU."""
+        if attr == "ignition_threshold":
+            return self.system.ignition_threshold.baseline_threshold
+        return getattr(self.system, attr, default)
+
+    def _set_system_param(self, attr: str, value: Any) -> None:
+        """Set a system parameter; ``ignition_threshold`` sets theta_0 in AU.
+
+        ``system.ignition_threshold`` is the ignition gate itself. Assigning a number to it
+        would replace the gate and stop the simulation at the next step.
+        """
+        if attr == "ignition_threshold":
+            low, high = THETA0_BAND
+            if not low <= float(value) <= high:
+                raise ValueError(f"{value} is outside the SSOT v1.2 band {low}-{high} AU")
+            self.system.ignition_threshold.baseline_threshold = float(value)
+        else:
+            setattr(self.system, attr, value)
+
     def _apply_config(self, config: Dict[str, Any]) -> None:
         """Apply loaded configuration to the system."""
         # Apply parameters to system if they exist
         for key, value in config.items():
             if hasattr(self.system, key):
                 try:
-                    setattr(self.system, key, value)
+                    self._set_system_param(key, value)
                 except Exception as e:
                     logger.warning(f"Could not set {key}: {e}")
 
@@ -425,7 +446,7 @@ class APGIGui:
         ]
         for attr in export_attrs:
             if hasattr(self.system, attr):
-                config[attr] = getattr(self.system, attr)
+                config[attr] = self._get_system_param(attr)
         return config
 
     def _export_data(self):
@@ -556,7 +577,7 @@ class APGIGui:
         self._open_param_dialog(
             "Ignition Threshold",
             [
-                ("Ignition Threshold", "ignition_threshold", 1.0, 5.0),
+                ("Ignition Threshold", "ignition_threshold", *THETA0_BAND),
             ],
         )
 
@@ -569,7 +590,7 @@ class APGIGui:
 
         vars_map: Dict[str, tk.DoubleVar] = {}
         for i, (label, attr, lo, hi) in enumerate(params):
-            current = getattr(self.system, attr, (lo + hi) / 2)
+            current = self._get_system_param(attr, (lo + hi) / 2)
             var = tk.DoubleVar(value=float(current))
             vars_map[attr] = var
 
@@ -582,7 +603,7 @@ class APGIGui:
         def apply() -> None:
             for attr, var in vars_map.items():
                 try:
-                    setattr(self.system, attr, var.get())
+                    self._set_system_param(attr, var.get())
                 except Exception as exc:
                     logger.warning(f"Could not set {attr}: {exc}")
             self.control_panel.log_event(f"{title} updated")
@@ -596,7 +617,7 @@ class APGIGui:
     def _reset_defaults(self):
         """Reset all system parameters to default values."""
         defaults = {
-            "ignition_threshold": 2.0,
+            "ignition_threshold": CORE_DEFAULTS["theta0"],
             "extero_precision": 1.0,
             "intero_precision": 1.0,
             "arousal_level": 0.5,
@@ -606,7 +627,7 @@ class APGIGui:
         for attr, val in defaults.items():
             if hasattr(self.system, attr):
                 try:
-                    setattr(self.system, attr, val)
+                    self._set_system_param(attr, val)
                 except Exception as e:
                     logger.warning(f"Could not reset {attr}: {e}")
         self.control_panel.log_event("Parameters reset to defaults")
@@ -629,7 +650,8 @@ class APGIGui:
                 "arousal_level": 0.6,
             },
             "Masking Paradigm": {
-                "ignition_threshold": 3.5,
+                # AU. Harder ignition: above the default (0.35) and OP-V12 (0.62)
+                "ignition_threshold": 0.75,
                 "arousal_level": 0.5,
                 "activity_level": 0.7,
             },
@@ -661,7 +683,7 @@ class APGIGui:
             for attr, val in params.items():
                 if hasattr(self.system, attr):
                     try:
-                        setattr(self.system, attr, val)
+                        self._set_system_param(attr, val)
                     except Exception as exc:
                         logger.warning(f"Could not set {attr}: {exc}")
             self.control_panel.log_event(f"Preset task applied: {name}")
@@ -852,7 +874,7 @@ class APGIGui:
             "extero_precision",
             "intero_precision",
         ]:
-            val = getattr(self.system, attr, "N/A")
+            val = self._get_system_param(attr, "N/A")
             lines.append(f"  {attr:<25}: {val}")
         lines.append("")
         # Memory
@@ -1102,7 +1124,7 @@ class APGIGui:
             "extero_precision",
             "intero_precision",
         ]:
-            lines.append(f"  {attr:<25}: {getattr(self.system, attr, 'N/A')}")
+            lines.append(f"  {attr:<25}: {self._get_system_param(attr, 'N/A')}")
         lines += ["", "=" * 50, "End of Report"]
         report_text = "\n".join(lines)
 

@@ -6,6 +6,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- `APGI_GUI.py`: the ignition threshold sliders, their validation and the reset use the SSOT v1.2
+  scale, 0.25 to 0.85 AU with default 0.35. They used 1.0 to 5.0 with default 2.0, unconverted.
+- `apgi_gui`: the Masking Paradigm preset, the threshold dialog, the reset and a loaded
+  configuration now set θ₀. They replaced the ignition gate with a number, or failed to open. The
+  preset is 0.75 AU (was 3.5).
+
 ## [1.2.0] - 2026-12-24
 
 Aligns the application with the APGI Master Technical Reference and Single Source of Truth (SSOT)

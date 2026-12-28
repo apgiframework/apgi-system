@@ -38,6 +38,7 @@ from numpy.typing import NDArray
 from apgi_framework.config_validator import ConfigValidationError, validate_config_file
 from apgi_framework.logging.centralized_logging import get_structured_logger
 from apgi_framework.platform_utils import get_data_dir, get_resource_path
+from apgi_framework.ssot.core import CORE_DEFAULTS, THETA0_BAND
 from apgi_framework.system import APGISystem
 
 # Import theme manager
@@ -45,6 +46,13 @@ from apgi_gui.theme_manager import get_theme_manager
 
 # Initialize structured logger
 logger = get_structured_logger(__name__)
+
+# Threshold setpoint theta_0 in AU (SSOT v1.2). Values go to the ignition gate unconverted.
+THRESHOLD_MIN, THRESHOLD_MAX = THETA0_BAND
+THRESHOLD_DEFAULT = CORE_DEFAULTS["theta0"]
+# Cut-offs of the cross-parameter checks, one near each end of the band
+LOW_THRESHOLD = 0.325
+HIGH_THRESHOLD = 0.70
 
 
 class APGIGui:
@@ -948,7 +956,13 @@ class APGIGui:
         self.param_scales: Dict[str, ttk.Scale] = {}
         self.param_labels: Dict[str, ttk.Label] = {}
         parameters = [
-            ("Ignition Threshold", "baseline_threshold", 1.0, 5.0, 2.0),
+            (
+                "Ignition Threshold",
+                "baseline_threshold",
+                THRESHOLD_MIN,
+                THRESHOLD_MAX,
+                THRESHOLD_DEFAULT,
+            ),
             ("Extero Precision", "extero_precision", 0.1, 10.0, 1.0),
             ("Intero Precision", "intero_precision", 0.1, 10.0, 0.8),
             ("Arousal Level", "arousal", 0.0, 1.0, 0.0),
@@ -1606,7 +1620,7 @@ class APGIGui:
             "activity": (0.0, 1.0),
             "extero_precision": (0.1, 10.0),
             "intero_precision": (0.1, 10.0),
-            "baseline_threshold": (1.0, 5.0),
+            "baseline_threshold": (THRESHOLD_MIN, THRESHOLD_MAX),
         }
 
         # Check each parameter individually
@@ -1630,7 +1644,7 @@ class APGIGui:
             activity = self._param_cache.get("activity", 0.0)
             extero_prec = self._param_cache.get("extero_precision", 1.0)
             intero_prec = self._param_cache.get("intero_precision", 0.8)
-            threshold = self._param_cache.get("baseline_threshold", 2.0)
+            threshold = self._param_cache.get("baseline_threshold", THRESHOLD_DEFAULT)
 
             # Check for potentially unstable combinations
             if arousal > 0.8 and stress > 0.8 and activity > 0.8:
@@ -1645,13 +1659,13 @@ class APGIGui:
                     "Consider keeping precision ≤ 8.0."
                 )
 
-            if threshold < 1.5 and (arousal > 0.9 or stress > 0.9):
+            if threshold < LOW_THRESHOLD and (arousal > 0.9 or stress > 0.9):
                 validation_errors.append(
                     "Low threshold with high arousal/stress may cause excessive ignition events. "
                     "Consider increasing threshold or reducing arousal/stress."
                 )
 
-            if activity > 0.9 and threshold > 4.0:
+            if activity > 0.9 and threshold > HIGH_THRESHOLD:
                 validation_errors.append(
                     "High activity with very high threshold may prevent ignition. "
                     "Consider reducing threshold or activity."
@@ -2576,7 +2590,13 @@ class APGIGui:
 
         # Parameter definitions
         parameters = [
-            ("Ignition Threshold", "baseline_threshold", 1.0, 5.0, 2.0),
+            (
+                "Ignition Threshold",
+                "baseline_threshold",
+                THRESHOLD_MIN,
+                THRESHOLD_MAX,
+                THRESHOLD_DEFAULT,
+            ),
             ("Extero Precision", "extero_precision", 0.1, 10.0, 1.0),
             ("Intero Precision", "intero_precision", 0.1, 10.0, 0.8),
             ("Arousal Level", "arousal", 0.0, 1.0, 0.0),
@@ -2749,7 +2769,12 @@ class APGIGui:
         ttk.Label(frame, text="New Baseline Threshold:").pack(pady=(20, 5))
         threshold_var = tk.DoubleVar(value=current_threshold)
         threshold_scale = ttk.Scale(
-            frame, from_=0.5, to=5.0, variable=threshold_var, orient=tk.HORIZONTAL, length=300
+            frame,
+            from_=THRESHOLD_MIN,
+            to=THRESHOLD_MAX,
+            variable=threshold_var,
+            orient=tk.HORIZONTAL,
+            length=300,
         )
         threshold_scale.pack(pady=5)
         threshold_label = ttk.Label(frame, text=f"{current_threshold:.2f}")
@@ -2782,7 +2807,7 @@ class APGIGui:
             for key, var in self.param_vars.items():
                 # Set to default values (simplified)
                 if key == "baseline_threshold":
-                    var.set(2.0)
+                    var.set(THRESHOLD_DEFAULT)
                 elif key in ["extero_precision", "intero_precision"]:
                     var.set(1.0)
                 else:

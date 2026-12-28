@@ -194,7 +194,7 @@ class MockInterventionApplier:
     activity=st.floats(min_value=0.0, max_value=1.0),
     extero_precision=st.floats(min_value=0.1, max_value=10.0),
     intero_precision=st.floats(min_value=0.1, max_value=10.0),
-    baseline_threshold=st.floats(min_value=1.0, max_value=5.0),
+    baseline_threshold=st.floats(min_value=0.25, max_value=0.85),
 )
 def test_property_parameter_adjustment_application(
     arousal: float,
@@ -237,7 +237,7 @@ def test_property_parameter_adjustment_application(
     assert 0.0 <= activity <= 1.0
     assert 0.1 <= extero_precision <= 10.0
     assert 0.1 <= intero_precision <= 10.0
-    assert 1.0 <= baseline_threshold <= 5.0
+    assert 0.25 <= baseline_threshold <= 0.85
 
 
 @given(num_steps=st.integers(min_value=5, max_value=50), observation=observation_strategy())
