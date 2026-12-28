@@ -328,4 +328,4 @@ outliers = data[(data < Q1 - 1.5*IQR) | (data > Q3 + 1.5*IQR)]
 ---
 
 For technical details on the APGI model, see [APGI Equations](APGI-Equations.md).
-For experimental design guidance, see [Experiments Guide](EXPERIMENTS.md).
+For experimental design guidance, see [Experimental Tasks](Experimental-Tasks.md).

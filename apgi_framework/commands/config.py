@@ -42,8 +42,8 @@ class GenerateConfigCommand(BaseCommand):
                 "extero_error": 1.2,
                 "intero_error": 0.8,
                 "somatic_gain": 1.3,
-                "threshold": 3.5,
-                "steepness": 2.0,
+                "threshold": 0.35,  # theta_0, SSOT v1.2 section 19
+                "steepness": 5.0,
             },
             "experimental_config": {
                 "n_trials": 1000,
@@ -64,7 +64,7 @@ class GenerateConfigCommand(BaseCommand):
 
     def _create_minimal_config(self) -> Dict[str, Any]:
         return {
-            "apgi_parameters": {"threshold": 3.5, "steepness": 2.0},
+            "apgi_parameters": {"threshold": 0.35, "steepness": 5.0},
             "experimental_config": {"n_trials": 100, "output_directory": "results"},
         }
 

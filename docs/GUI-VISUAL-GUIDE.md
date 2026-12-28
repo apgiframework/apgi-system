@@ -109,11 +109,11 @@ Manage configuration profiles and system settings.
 
 ### Getting Help
 
-- Check the [Troubleshooting Guide](../TROUBLESHOOTING.md)
-- Review [API Documentation](../api/index.md)
+- Check the [Troubleshooting Guide](TROUBLESHOOTING.md)
+- Review [API Documentation](REST-API.md)
 - Contact development team for advanced issues
 
 ---
 
-For detailed API documentation, see the [API Reference](../api/index.md).
-For command-line usage, see the [CLI Reference](CLI_REFERENCE.md).
+For detailed API documentation, see the [API Reference](REST-API.md).
+For command-line usage, see the [CLI Reference](CLI-REFERENCE.md).

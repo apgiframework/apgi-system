@@ -352,7 +352,7 @@ See `examples/parameter_validation_example.py` for comprehensive examples of:
 
 ## Related Documentation
 
-- [Configuration Management](configuration_guide.md)
-- [Error Handling](error_handling_guide.md)
-- [System Validation](system_validation_guide.md)
-- [GUI User Guide](gui_user_guide.md)
+- [Configuration Management](../CLI-REFERENCE.md#configuration)
+- [Error Handling](../developer/error-handling.md)
+- [System Validation](../developer/validation-guide.md)
+- [GUI User Guide](../GUI-Guide.md)

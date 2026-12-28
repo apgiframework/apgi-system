@@ -68,7 +68,7 @@ pip install -r requirements.txt
 
 ```bash
 # Test core system
-python -c "from apgi_simulation.system import APGISystem; print('✅ Core system OK')"
+python -c "from apgi_framework.system import APGISystem; print('✅ Core system OK')"
 
 # Test GUI
 python -c "import tkinter; print('✅ Tkinter available')"
@@ -98,7 +98,7 @@ cp .env.example .env
 #### Option 1: GUI Application (Recommended for Beginners)
 
 ```bash
-python apgi_gui.py
+python APGI_GUI.py
 ```
 
 #### Option 2: REST API (for Web Integration)
@@ -110,7 +110,7 @@ python -m api.main
 #### Option 3: Programmatic Usage (for Developers)
 
 ```python
-from apgi_simulation.system import APGISystem
+from apgi_framework.system import APGISystem
 
 system = APGISystem(config_path="config/default.yaml")
 results = system.run(duration_ms=10000.0)
@@ -132,13 +132,13 @@ results = system.run(duration_ms=10000.0)
 
 ```bash
 # Method 1: Direct execution
-python apgi_gui.py
+make gui
 
-# Method 2: Using launcher script
-python run_gui.py
+# Method 2: Launcher with all tools
+python GUI-Launcher.py
 
-# Method 3: As module
-python -m apgi_gui
+# Method 3: Modular GUI
+python -m apgi_gui.cli
 ```
 
 ### Interface Overview
@@ -435,7 +435,7 @@ curl "http://localhost:8000/system/status" \
 ### Basic System Initialization
 
 ```python
-from apgi_simulation.system import APGISystem
+from apgi_framework.system import APGISystem
 
 # Initialize with default configuration
 system = APGISystem()
@@ -553,7 +553,7 @@ df.to_csv("simulation_results.csv", index=False)
 ### Running Tasks Programmatically
 
 ```python
-from apgi_simulation.experiments.tasks import AttentionalBlinkTask
+from apgi_framework.experiments.tasks import AttentionalBlinkTask
 
 # Initialize task
 task = AttentionalBlinkTask(system=system)
@@ -760,7 +760,7 @@ python -c "import matplotlib; print('Matplotlib OK')"
 
 - Reset simulation to clear buffers
 
-- Reduce buffer_size in apgi_gui.py
+- Reduce buffer_size in APGI_GUI.py
 
 - Monitor memory usage in System Metrics tab
 
@@ -792,11 +792,8 @@ python -m api.main --log-level DEBUG
 #### GUI Debug Mode
 
 ```bash
-# Run with debug output
-python apgi_gui.py --debug
-
-# Enable verbose logging
-python apgi_gui.py --verbose
+# Run from a terminal to see log messages and errors
+python APGI_GUI.py
 ```
 
 #### API Debug Mode
@@ -941,7 +938,7 @@ system.disable_feature("detailed_logging")
 ```python
 # In Jupyter notebook
 %matplotlib inline
-from apgi_simulation.system import APGISystem
+from apgi_framework.system import APGISystem
 import matplotlib.pyplot as plt
 
 # Run simulation and plot results

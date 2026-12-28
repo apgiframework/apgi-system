@@ -870,7 +870,7 @@ class DesignSystem:
 ### Applying the Design System in GUI Code
 
 ```python
-# APGI Main GUI (apgi_gui.py)
+# APGI Main GUI (APGI_GUI.py)
 class APGIGUI:
     def __init__(self, root):
         self.design_system = DesignSystem()

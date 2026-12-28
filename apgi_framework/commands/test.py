@@ -5,6 +5,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
+import numpy as np
+
 from apgi_framework.commands.base import BaseCommand
 from apgi_framework.testing.batch_runner import BatchTestRunner
 from apgi_framework.testing.persistence import store_test_results
@@ -28,23 +30,26 @@ class RunTestCommand(BaseCommand):
                 self.controller.config_manager.update_experimental_config(
                     n_participants=args.participants
                 )
-            if args.seed:
+            if args.seed is not None:
                 self.controller.config_manager.update_experimental_config(random_seed=args.seed)
 
             # Get falsification tests
             tests = self.controller.get_falsification_tests()
+            if args.seed is not None:
+                # The tests are built before --seed is read, so reseed the selected one
+                selected = tests.get(args.test_type.replace("-", "_"))
+                if selected is not None:
+                    selected.rng = np.random.default_rng(args.seed)
 
             # Run the specified test
             if args.test_type == "primary":
                 result = tests["primary"].run_falsification_test(n_trials=args.trials)
             elif args.test_type == "consciousness-without-ignition":
-                result = tests[
-                    "consciousness_without_ignition"
-                ].run_consciousness_without_ignition_test(n_trials=args.trials)
+                result = tests["consciousness_without_ignition"].run_test(n_trials=args.trials)
             elif args.test_type == "threshold-insensitivity":
-                result = tests["threshold_insensitivity"].run_threshold_insensitivity_test()
+                result = tests["threshold_insensitivity"].run_test(n_trials=args.trials)
             elif args.test_type == "soma-bias":
-                result = tests["soma_bias"].run_soma_bias_test(n_participants=args.participants)
+                result = tests["soma_bias"].run_test(n_trials=args.trials)
             else:
                 self.logger.error(f"Unknown test type: {args.test_type}")
                 return
@@ -126,13 +131,13 @@ class RunBatchCommand(BaseCommand):
 
         for test_type, result in results.items():
             self.logger.info(f"\n{test_type.upper()}:")
-            if "error" in result:
+            if isinstance(result, dict) and "error" in result:
                 self.logger.info(f"  ERROR: {result['error']}")
             elif hasattr(result, "is_falsified"):
                 self.logger.info(f"  Falsified: {'YES' if result.is_falsified else 'NO'}")
-                self.logger.info(f"  Confidence: {result.confidence_level:.3f}")
-                self.logger.info(f"  Effect Size: {result.effect_size:.3f}")
-                self.logger.info(f"  P-value: {result.p_value:.6f}")
+                self.logger.info(f"  Confidence: {self._format_metric(result.confidence_level)}")
+                self.logger.info(f"  Effect Size: {self._format_metric(result.effect_size)}")
+                self.logger.info(f"  P-value: {self._format_metric(result.p_value, 6)}")
             else:
                 self.logger.info(f"  Result: {result}")
 
@@ -155,7 +160,9 @@ class RunBatchCommand(BaseCommand):
             # Convert results to dictionary for JSON serialization
             results_dict = {}
             for test_type, result in results.items():
-                if hasattr(result, "__dict__"):
+                if isinstance(result, dict):
+                    results_dict[test_type] = result
+                elif hasattr(result, "__dict__"):
                     results_dict[test_type] = result.__dict__
                 else:
                     results_dict[test_type] = {"result": str(result)}

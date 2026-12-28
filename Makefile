@@ -95,7 +95,7 @@ test-integration:
 	pytest tests/integration/ -v -m integration
 
 test-coverage:
-	python3 utils/run_coverage.py
+	python3 benchmarks/run_coverage.py
 
 coverage-report:
 	pytest tests/ -v --cov=apgi_framework --cov=api --cov-report=html --cov-report=term-missing

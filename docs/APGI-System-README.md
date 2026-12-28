@@ -126,13 +126,13 @@ All experimental paradigms are importable and functional:
 **Launch Command:**
 
 ```bash
-python apgi_gui.py
+python APGI_GUI.py
 ```
 
 ## Architecture
 
 ```text
-apgi_simulation/
+apgi_framework/
 ├── core/               # Active inference and predictive processing
 ├── neural/             # Multi-scale neural networks
 ├── interoception/      # Body state modeling and allostasis
@@ -179,7 +179,7 @@ python Assistant_GUI.py
 ### Programmatic Usage
 
 ```python
-from apgi_simulation.system import APGISystem
+from apgi_framework.system import APGISystem
 
 # Initialize the system
 system = APGISystem(config_path="config/default.yaml")
@@ -203,10 +203,6 @@ python utils/dependency_checker.py
 
 # Generate documentation screenshots
 python utils/take_screenshots.py
-
-# Run experimental tasks
-python apgi_simulation/experiments/test_iowa_gambling.py
-python apgi_simulation/experiments/test_masking.py
 
 # Run tests
 pytest tests/test_core.py -v
@@ -246,39 +242,39 @@ The **APGI (Allostatic Precision-Gated Ignition) System** is a sophisticated com
 
 The system is organized into several key modules:
 
-### **Core Systems** (`apgi_simulation/core/`)
+### **Core Systems** (`apgi_framework/core/`)
 
 - **Active Inference Engine**: Variational free energy minimization and Bayesian inference
 - **Hierarchical Predictor**: Multi-level predictive processing (4 levels: sensory → feature → category → abstract)
 - **Precision Weighting**: Dynamic precision modulation of prediction errors
 - **Free Energy Calculator**: Tracks system-wide variational free energy
 
-### **Neural Systems** (`apgi_simulation/neural/`)
+### **Neural Systems** (`apgi_framework/neural/`)
 
 - **Microscale**: Spiking neural networks
 - **Mesoscale**: Neural column dynamics
 - **Macroscale**: Large-scale brain networks
 - **Oscillations**: Multi-band neural oscillations (delta, theta, alpha, beta, gamma)
 
-### **Interoception** (`apgi_simulation/interoception/`)
+### **Interoception** (`apgi_framework/interoception/`)
 
 - **Body Model**: Simulates physiological states (heart rate, respiration, temperature, glucose, cortisol)
 - **Allostatic Regulator**: Maintains homeostatic balance
 - **Somatic Marker System**: Emotion-like signals for decision-making
 
-### **Ignition Dynamics** (`apgi_simulation/ignition/`)
+### **Ignition Dynamics** (`apgi_framework/ignition/`)
 
 - **Ignition Threshold**: Dynamic threshold for global broadcasting
 - **Global Workspace**: Information sharing across subsystems
 - **Temporal Dynamics**: Timing of ignition events (300-500ms timeline)
 
-### **Self-Model** (`apgi_simulation/self_model/`)
+### **Self-Model** (`apgi_framework/self_model/`)
 
 - **Minimal Self**: Basic self-representation and coherence tracking
 - **Narrative Self**: Episodic memory and autobiographical processing
 - **Coherence Maintenance**: Self-model integrity monitoring
 
-### **Thermodynamic** (`apgi_simulation/thermodynamic/`)
+### **Thermodynamic** (`apgi_framework/thermodynamic/`)
 
 - **Metabolic Budget**: Energy constraints and consumption tracking
 - **Entropy Tracker**: Information entropy and thermodynamic costs
@@ -287,7 +283,7 @@ The system is organized into several key modules:
 
 ### **1. GUI Application** (Primary Interface)
 
-**File**: [apgi_gui.py]
+**File**: `APGI_GUI.py`
 **Launch**:
 
 ```bash
@@ -311,7 +307,7 @@ python APGI_GUI.py
 
 ### **2. Psychological States GUI**
 
-**File**: [Psychological-States-GUI.py](cci:7://file://Psychological-States-GUI.py:0:0-0:0) (3,137 bytes)
+**File**: `Psychological-States-GUI.py` (3,137 bytes)
 **Launch**:
 
 ```bash
@@ -327,7 +323,7 @@ python Psychological-States-GUI.py
 
 ### **3. Tests GUI**
 
-**File**: [Tests-GUI.py](cci:7://file://Tests-GUI.py:0:0-0:0) (167 bytes)
+**File**: `Tests-GUI.py` (167 bytes)
 **Launch**:
 
 ```bash
@@ -344,7 +340,7 @@ python Tests-GUI.py
 
 ### **4. Utils GUI**
 
-**File**: [Utils-GUI.py](cci:7://file://Utils-GUI.py:0:0-0:0) (68 bytes)
+**File**: `Utils-GUI.py` (68 bytes)
 **Launch**:
 
 ```bash
@@ -360,7 +356,7 @@ python Utils-GUI.py
 
 ### **5. Assistant GUI**
 
-**File**: [Assistant_GUI.py](cci:7://file://Assistant_GUI.py:0:0-0:0) (8,647 bytes)
+**File**: `Assistant_GUI.py` (8,647 bytes)
 **Launch**:
 
 ```bash
@@ -377,7 +373,7 @@ python Assistant-GUI.py
 
 ### **6. REST API** (Web Interface)
 
-**File**: [api/main.py](cci:7://file://api/main.py:0:0-0:0)
+**File**: `api/main.py`
 **Framework**: FastAPI with comprehensive middleware
 **Features**:
 
@@ -390,11 +386,11 @@ python Assistant-GUI.py
 
 ### **7. Programmatic Interface**
 
-**File**: [apgi_simulation/system.py](cci:7://file://apgi_simulation/system.py:0:0-0:0)
+**File**: `apgi_framework/system.py`
 **Usage**:
 
 ```python
-from apgi_simulation.system import APGISystem
+from apgi_framework.system import APGISystem
 
 system = APGISystem(config_path="config/default.yaml")
 results = system.run(duration_ms=10000.0)
@@ -402,7 +398,7 @@ results = system.run(duration_ms=10000.0)
 
 ### **8. Experimental Tasks**
 
-**Location**: `apgi_simulation/experiments/tasks/`
+**Location**: `apgi_framework/experiments/tasks/`
 **Available Tasks**:
 
 - **Iowa Gambling Task**: Decision-making under uncertainty
@@ -523,7 +519,7 @@ python utils/take_screenshots.py
 
 ## Configuration
 
-**File**: [config/default.yaml](cci:7://file://config/default.yaml:0:0-0:0)
+**File**: `config/default.yaml`
 **Sections**:
 
 - System parameters (timestep, random seed)
@@ -583,6 +579,6 @@ To explore the system further:
    - `python utils/dependency_checker.py` - Check system requirements
    - `python utils/take_screenshots.py` - Generate documentation screenshots
 4. **Review the API**: Check `docs/api/REST-API.md` for web service endpoints
-5. **Examine the core**: Look at `apgi_simulation/system.py` for the main simulation logic
-6. **Check experiments**: Explore `apgi_simulation/experiments/` for task implementations
+5. **Examine the core**: Look at `apgi_framework/system.py` for the main simulation logic
+6. **Check experiments**: Explore `apgi_framework/experiments/` for task implementations
 7. **Review configuration**: Study `config/default.yaml` for system parameters

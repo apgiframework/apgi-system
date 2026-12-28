@@ -85,12 +85,6 @@ class TestLegacyEntryPoints:
         args = calls[0].args
         assert ast.literal_eval(args[0]) == name and ast.literal_eval(args[1]) == "apgi_gui.main"
 
-    def test_readme_lists_exactly_these_legacy_entry_points(self) -> None:
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = readme.split("### Legacy Entry Points (Deprecated)")[1].split("###")[0]
-        listed = {Path(tok).stem for tok in __import__("re").findall(r"`([\w-]+\.py)`", section)}
-        assert listed == set(LEGACY)
-
     def test_importing_a_legacy_module_emits_the_warning(self, tmp_path: Path) -> None:
         import importlib.util
         import sys

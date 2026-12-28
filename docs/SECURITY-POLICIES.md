@@ -191,10 +191,8 @@ Multiple layers of security controls:
 
 ## Security Resources
 
-- [Security Documentation](docs/security/)
-- [Compliance Documentation](docs/compliance/)
-- [Security Advisories](docs/security/advisories/)
-- [Security Training](docs/security/training/)
+- [Compliance Documentation](compliance/)
+- [Security Advisories](https://github.com/apgiframework/apgi-system/security/advisories)
 
 ## Acknowledgments
 

@@ -209,13 +209,15 @@ class MainApplicationController:
             )
 
         try:
+            random_seed = self.config_manager.get_experimental_config().random_seed
+
             # Initialize primary falsification test
-            primary_test = PrimaryFalsificationTest()
+            primary_test = PrimaryFalsificationTest(random_seed)
 
             # Initialize all falsification tests
-            consciousness_test = ConsciousnessWithoutIgnitionTest()  # type: ignore[no-untyped-call]
-            threshold_test = ThresholdInsensitivityTest()  # type: ignore[no-untyped-call]
-            soma_bias_test = SomaBiasTest()  # type: ignore[no-untyped-call]
+            consciousness_test = ConsciousnessWithoutIgnitionTest(random_seed)
+            threshold_test = ThresholdInsensitivityTest(random_seed)
+            soma_bias_test = SomaBiasTest(random_seed)
 
             self._falsification_tests = {
                 "primary": primary_test,

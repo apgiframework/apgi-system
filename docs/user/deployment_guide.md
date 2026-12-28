@@ -725,13 +725,13 @@ echo "nameserver 8.8.8.8" | sudo tee /etc/resolv.conf
 
 ### Documentation
 
-- [Quick Start Guide](quick_start_guide.md)
+- [Quick Start Guide](../QUICK-START-GUIDE.md)
 
-- [Step-by-Step Tutorials](step_by_step_tutorials.md)
+- [Step-by-Step Tutorials](../TUTORIALS.md)
 
-- [Troubleshooting Guide](troubleshooting.md)
+- [Troubleshooting Guide](../TROUBLESHOOTING.md)
 
-- [API Documentation](../api/index.md)
+- [API Documentation](../REST-API.md)
 
 ### Tools and Scripts
 
@@ -791,4 +791,4 @@ echo "nameserver 8.8.8.8" | sudo tee /etc/resolv.conf
 
 __Version__: 1.0  
 __Last Updated__: 2025-01-11  
-__See Also__: [Quick Start Guide](quick_start_guide.md), [Troubleshooting](troubleshooting.md)
+__See Also__: [Quick Start Guide](../QUICK-START-GUIDE.md), [Troubleshooting](../TROUBLESHOOTING.md)

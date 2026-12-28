@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
       - name: apgi-framework
-        image: apgi-framework:latest
+        image: ghcr.io/apgiframework/apgi-system/apgi-api:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8000
@@ -258,7 +258,7 @@ spec:
         spec:
           containers:
           - name: backup
-            image: apgi-framework:latest
+            image: ghcr.io/apgiframework/apgi-system/apgi-api:latest
             command:
             - /bin/bash
             - -c

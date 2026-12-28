@@ -70,8 +70,8 @@ jobs:
       
       - name: Run Safety check
         run: |
-          safety check --json --output safety-report.json || true
-          safety check --full-report --output safety-report.txt || true
+          safety check -r requirements.lock --json --output safety-report.json || true
+          safety check -r requirements.lock --full-report --output safety-report.txt || true
       
       - name: Check Safety results
         run: |
@@ -109,13 +109,13 @@ jobs:
       
       - name: Run pip-audit
         run: |
-          pip-audit --format=json --output=pip-audit-report.json || true
-          pip-audit --format=summary --output=pip-audit-summary.txt || true
+          pip-audit -r requirements.lock --no-deps --disable-pip --format=json --output=pip-audit-report.json || true
+          pip-audit -r requirements.lock --no-deps --disable-pip --format=columns --output=pip-audit-summary.txt || true
       
       - name: Check pip-audit results
         run: |
           if [ -f pip-audit-report.json ] && [ -s pip-audit-report.json ]; then
-            vulnerabilities=$(cat pip-audit-report.json | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('vulnerabilities', [])))" 2>/dev/null || echo "0")
+            vulnerabilities=$(cat pip-audit-report.json | python3 -c "import sys,json; d=json.load(sys.stdin); print(sum(len(p.get('vulns', [])) for p in d.get('dependencies', [])))" 2>/dev/null || echo "0")
             if [ "$vulnerabilities" -gt 0 ]; then
               echo "::warning::pip-audit found $vulnerabilities vulnerabilities"
               cat pip-audit-summary.txt
