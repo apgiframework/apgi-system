@@ -12,8 +12,6 @@ tk = pytest.importorskip("tkinter")
 
 APP_PATH = Path(__file__).parents[2] / "apps" / "apgi-design.py"
 
-pytestmark = pytest.mark.gui
-
 
 @pytest.fixture(scope="module")
 def design_app():
