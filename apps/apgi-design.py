@@ -2,16 +2,17 @@
 """
 APGI Design Template & Interactive Visualization System
 ========================================================
-LEGACY: a visual design template on its own illustrative scale, not SSOT v1.2 conformant. It
-uses the uncentered drive PI * |z| and thresholds of 2 to 4, and its presets are unfitted
-examples. The canonical v1.2 equations are in apgi_framework/ssot/core.py.
+A visual design template on the APGI SSOT v1.2 scale. The drive is centered, PI * (|z| - m0) with
+m0 = sqrt(2/pi), the threshold is 0.25 to 0.85 AU, and both come from apgi_framework/ssot/core.py.
+One channel is shown. The presets, the state labels and the neuromodulator slider are unfitted
+illustrations and are not part of the specification.
 
 A design system for the APGI (Allostatic Precision-Gated Ignition) framework with interactive parameter exploration, real-time visualization, and state tracking.
 
 Features:
   - Visual identity system with APGI color palette
   - Interactive parameter sliders with real-time updates
-  - Multi-panel visualization (radar, SDE trajectory, correlation heatmap)
+  - Multi-panel visualization (radar, signal trajectory, correlation heatmap)
   - State classification and clinical awareness
   - Session data export and audit logging
   - Responsive layout with proportional sizing
@@ -51,6 +52,10 @@ except ImportError:
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from apgi_framework.ssot import core  # noqa: E402
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -60,10 +65,21 @@ logger = logging.getLogger(__name__)
 # The trajectory is an illustration, so it is reproducible from launch to launch
 _RNG = np.random.default_rng(0)
 
+# Threshold setpoint theta_0 in AU (SSOT v1.2)
+THRESHOLD_MIN, THRESHOLD_MAX = core.THETA0_BAND
+DEFAULT_PARAMS = {
+    "threshold": core.CORE_DEFAULTS["theta0"],
+    "precision": 0.5,
+    "prediction_error": 1.4,
+    "neuromodulator": 0.0,
+}
+# Written to exported sessions; files without it hold the earlier uncentered signal
+SESSION_SCALE = "SSOT v1.2 AU"
+
 # ============================================================================
 # 1. VISUAL IDENTITY SYSTEM (apgi/colors.py & typography)
 # ============================================================================
-APGI_BLUE = "#00B4FF"  # Threshold (Bt)
+APGI_BLUE = "#00B4FF"  # Threshold (theta)
 APGI_RED = "#FF3366"  # Interoceptive Precision (PI)
 APGI_YELLOW = "#FFCC00"  # Prediction Error (|epsilon|)
 APGI_GREEN = "#00CC99"  # Neuromodulator Tone
@@ -122,9 +138,12 @@ APGI_UI_COLORS = {
 # Advanced Clinical Metadata
 CLINICAL_THRESHOLDS = {
     "hypervigilance": {"precision": 0.85, "error": 2.0},
-    "crisis": {"signal_strength": 0.3},
+    # Signed drive: at precision 0.5 this is |z| < 0.6
+    "crisis": {"signal_strength": -0.1},
     "stress": {"error": 3.0, "neuromodulator": 1.5},
 }
+# Signal above threshold, in AU, that counts as heightened awareness
+HEIGHTENED_MARGIN = 0.5
 
 APGI_DIVERGING_CMAP = LinearSegmentedColormap.from_list(
     "apgi_diverge", [APGI_BLUE, APGI_BG, APGI_RED], N=256
@@ -170,36 +189,30 @@ def setup_apgi_fonts():
 # ============================================================================
 # 2. CORE MATHEMATICAL FUNCTIONS (apgi/core/*.py)
 # ============================================================================
+def precision_weighted_signal(precision: float, prediction_error: float) -> float:
+    """Drive of one channel in AU, PI * (|z| - m0) (EQ-EXCESS-1). Signed, never rectified.
+
+    For constant input the accumulated signal S settles at this value.
+    """
+    return float(precision * core.excess(prediction_error))
+
+
 def calculate_threshold_crossing(
     prediction_error: float, precision_weight: float, broadcast_threshold: float
 ) -> Dict:
     """
-    Determine whether precision-weighted prediction error exceeds
-    the dynamic broadcast threshold, triggering global workspace ignition.
+    Compare the centered, precision-weighted prediction error with the threshold.
 
     APGI Parameters:
-        prediction_error (epsilon): Z-score [0.0, 5.0].
-            Exteroceptive and interoceptive channels standardized separately.
-        precision_weight (PI): Inverse variance 1/sigma^2 [0.0, 1.0].
-            CRITICAL: Must not be confused with prediction_error magnitude.
-        broadcast_threshold (Bt): Dynamic ignition threshold [0.0, 10.0].
-            Modulated by neuromodulator tone (beta parameter).
+        prediction_error (z): Z-score [0.0, 5.0].
+        precision_weight (PI): Relative precision [0.0, 1.0].
+        broadcast_threshold (theta): Ignition threshold in AU [0.25, 0.85].
 
     Returns:
         dict with keys: 'ignition' (bool), 'signal_strength' (float),
-                        'margin' (float, St - Bt)
+                        'margin' (float, S - theta)
 
-    Mathematical basis:
-        St = PI_e * |z_e| + PI_i_eff * |z_i|
-        Ignition: St > Bt
-        Euler-Maruyama: Xt+1 = Xt + mu*dt + sigma*sqrt(dt)*N(0,1)
-
-    References:
-        Friston, K. (2010). The free-energy principle. Nat Rev Neurosci, 11, 127-138.
-        Barrett, L. F., & Simmons, W. K. (2015). Interoceptive predictions in the brain.
-            Nat Rev Neurosci, 16, 419-429.
-        Dehaene, S., & Changeux, J.-P. (2011). Experimental and theoretical approaches to
-            conscious processing. Neuron, 70, 200-227.
+    Ignition here is the hard-threshold limit S > theta (EQ-IGN-1).
     """
     # Validate inputs
     if not all(
@@ -208,25 +221,44 @@ def calculate_threshold_crossing(
     ):
         raise ValueError("All parameters must be numeric")
 
-    integrated_signal = precision_weight * abs(prediction_error)
-    ignition = integrated_signal > broadcast_threshold
+    signal = precision_weighted_signal(precision_weight, prediction_error)
     return {
-        "ignition": ignition,
-        "signal_strength": integrated_signal,
-        "margin": integrated_signal - broadcast_threshold,
+        "ignition": bool(core.ignites(signal, broadcast_threshold)),
+        "signal_strength": signal,
+        "margin": signal - broadcast_threshold,
     }
 
 
-def integrate_euler_maruyama(
-    st: float, mu: float = 0.1, sigma: float = 0.5, dt: float = 0.1
-) -> float:
-    """Single step of Euler-Maruyama SDE integration (seeded module generator)."""
-    if sigma < 0:
-        raise ValueError("Sigma must be non-negative")
-    if dt <= 0:
-        raise ValueError("dt must be positive")
-    dW = np.sqrt(dt) * _RNG.standard_normal()
-    return float(st + mu * dt + sigma * dW)
+def simulate_trajectory(
+    t: np.ndarray,
+    threshold: float,
+    precision: float,
+    prediction_error: float,
+    noise: float = 0.2,
+    rng: Optional[np.random.Generator] = None,
+) -> Tuple[np.ndarray, List[float]]:
+    """Accumulated signal S(t) and ignition times for a constant input with noise in z.
+
+    Uses the exact leak, the hazard sampler and the single reset of SSOT v1.2 at the slope
+    and rate of OP-V12, with the threshold held constant.
+    """
+    rng = rng or _RNG
+    S = np.zeros(len(t))
+    events: List[float] = []
+    if len(t) < 2:
+        return S, events
+    dt = float(t[1] - t[0])
+    leak = core.leak_gain(dt, core.CORE_DEFAULTS["tau_S"])
+    z = prediction_error + noise * rng.standard_normal(len(t))
+    draws = rng.random(len(t))
+    for i in range(1, len(t)):
+        propensity = core.ignition_prob(core.OP_V12["gamma_sig"], S[i - 1], threshold)
+        ignited = draws[i] < core.hazard_prob(core.OP_V12["r_max"], propensity, dt)
+        if ignited:
+            events.append(float(t[i]))
+        carried = core.reset(S[i - 1], ignited, core.CORE_DEFAULTS["rho_retain"])
+        S[i] = core.leak_step(carried, precision_weighted_signal(precision, z[i]), leak)
+    return S, events
 
 
 def classify_system_state(
@@ -239,8 +271,8 @@ def classify_system_state(
     """
     Classify the system state based on APGI parameters and clinical metadata.
     """
-    st = max(0.0, min(10.0, signal_strength))
-    bt = max(0.0, min(10.0, threshold))
+    st = signal_strength
+    bt = threshold
     pi = max(0.0, min(1.0, precision))
     eps = max(0.0, min(5.0, prediction_error))
     beta = max(-3.0, min(3.0, neuromodulator))
@@ -264,8 +296,8 @@ def classify_system_state(
     # Standard states
     if eps > 2.5 and pi < 0.4:
         return 7, "Dissociation", "Precision suppressed, error uncoupled"
-    elif st > bt + 1.5 and pi > 0.7:
-        return 2, "Heightened Awareness", f"High SNR ({st:.2f} > {bt:.1f})"
+    elif st > bt + HEIGHTENED_MARGIN and pi > 0.7:
+        return 2, "Heightened Awareness", f"High SNR ({st:.2f} > {bt:.2f})"
     elif st > bt and 0.3 <= eps <= 1.5:
         return 1, "Optimal / Flow", f"Smooth ignition at {st:.2f}"
     else:
@@ -280,7 +312,7 @@ def plot_apgi_radar(
 ):
     """Plot APGI parameter radar chart."""
     RADAR_AXES = [
-        ("Threshold\nSensitivity", APGI_BLUE),
+        ("Low\nThreshold", APGI_BLUE),
         ("Interoceptive\nPrecision", APGI_RED),
         ("Prediction\nError", APGI_YELLOW),
         ("Neuromodulator\nTone", APGI_GREEN),
@@ -301,7 +333,7 @@ def plot_apgi_radar(
     ax.figure.text(
         0.01,
         0.01,
-        "Legacy design template, illustrative scale (not APGI v1.2)",
+        "Design template, SSOT v1.2 scale. Presets are unfitted illustrations",
         fontsize=6,
         color="#4A5568",
         alpha=0.7,
@@ -315,10 +347,10 @@ def plot_sde_trajectory(
     B_t: np.ndarray,
     ignition_events: Optional[List[float]] = None,
 ):
-    """Plot SDE trajectory with threshold and ignition events."""
+    """Plot the signal trajectory with threshold and ignition events."""
     ax.set_facecolor(APGI_BG)
-    ax.plot(t, S_t, color=APGI_PURPLE, lw=2.0, label="St (Consciousness Signal)")
-    ax.plot(t, B_t, color=APGI_BLUE, lw=1.5, ls="--", label="Bt (Threshold)")
+    ax.plot(t, S_t, color=APGI_PURPLE, lw=2.0, label="S (Accumulated Signal)")
+    ax.plot(t, B_t, color=APGI_BLUE, lw=1.5, ls="--", label="θ (Threshold)")
     if ignition_events:
         for i, t_ign in enumerate(ignition_events):
             ax.axvline(
@@ -331,12 +363,12 @@ def plot_sde_trajectory(
             )
     ax.legend(loc="upper right", fontsize=8, facecolor=APGI_DARK, labelcolor="#E8F4FD")
     ax.set_xlabel("Time (s)", color="#E8F4FD")
-    ax.set_ylabel("Signal Magnitude", color="#E8F4FD")
+    ax.set_ylabel("Signal (AU)", color="#E8F4FD")
     ax.tick_params(colors="#E8F4FD")
     ax.figure.text(
         0.01,
         0.01,
-        "SDE: Euler-Maruyama. Friston 2010; Barrett & Simmons 2015",
+        "SSOT v1.2 leak, hazard and reset at OP-V12 slope and rate; constant input",
         fontsize=6,
         color="#4A5568",
         alpha=0.7,
@@ -346,11 +378,11 @@ def plot_sde_trajectory(
 def plot_correlation_heatmap(ax, corr_matrix: np.ndarray):
     """Plot parameter correlation heatmap."""
     PARAM_LABELS = [
-        "Bt Threshold",
+        "θ Threshold",
         "PI Precision",
-        "|eps| Pred.Error",
+        "|z| Pred.Error",
         "Neuromod.",
-        "beta Somatic Bias",
+        "S Signal",
     ]
     im = ax.imshow(corr_matrix, cmap=APGI_DIVERGING_CMAP, vmin=-1, vmax=1)
     ax.set_xticks(range(len(PARAM_LABELS)))
@@ -384,38 +416,39 @@ class ParameterPreset:
     category: int
 
 
+# Thresholds in AU keep the order of the earlier presets, with Balanced at the default
 PRESET_CONFIGURATIONS = {
     "Balanced": ParameterPreset(
         name="Balanced",
         description="Default resting state nominal",
-        threshold=3.0,
-        precision=0.5,
-        prediction_error=1.5,
-        neuromodulator=0.0,
+        threshold=DEFAULT_PARAMS["threshold"],
+        precision=DEFAULT_PARAMS["precision"],
+        prediction_error=DEFAULT_PARAMS["prediction_error"],
+        neuromodulator=DEFAULT_PARAMS["neuromodulator"],
         category=3,
     ),
     "Flow State": ParameterPreset(
         name="Flow State",
         description="Optimal conscious processing",
-        threshold=2.5,
+        threshold=0.30,
         precision=0.7,
-        prediction_error=1.2,
+        prediction_error=1.3,
         neuromodulator=0.5,
         category=1,
     ),
     "Anxiety": ParameterPreset(
         name="Anxiety",
         description="Hypersensitive precision, threshold mismatch",
-        threshold=4.0,
+        threshold=0.85,
         precision=0.9,
-        prediction_error=2.0,
+        prediction_error=2.1,
         neuromodulator=1.0,
         category=6,
     ),
     "Stress": ParameterPreset(
         name="Stress",
         description="Sympathetic somatic bias active",
-        threshold=3.5,
+        threshold=0.75,
         precision=0.6,
         prediction_error=3.5,
         neuromodulator=2.0,
@@ -424,7 +457,7 @@ PRESET_CONFIGURATIONS = {
     "Dissociation": ParameterPreset(
         name="Dissociation",
         description="Precision suppressed, error uncoupled",
-        threshold=2.0,
+        threshold=0.25,
         precision=0.3,
         prediction_error=3.0,
         neuromodulator=-1.0,
@@ -433,7 +466,7 @@ PRESET_CONFIGURATIONS = {
     "Heightened Awareness": ParameterPreset(
         name="Heightened Awareness",
         description="SNR elevated state",
-        threshold=2.0,
+        threshold=0.25,
         precision=0.8,
         prediction_error=1.8,
         neuromodulator=1.0,
@@ -522,17 +555,19 @@ class SessionDataManager:
 
     def log_frame(self, params: Dict, state_info: Tuple[int, str, str]):
         """Log a single frame of data."""
-        st = params.get("precision", 0.5) * abs(params.get("prediction_error", 1.5))
-        ignition = st > params.get("threshold", 3.0)
+        params = {**DEFAULT_PARAMS, **params}
+        crossing = calculate_threshold_crossing(
+            params["prediction_error"], params["precision"], params["threshold"]
+        )
 
         record = {
             "timestamp": datetime.now().isoformat(),
-            "threshold": params.get("threshold", 0),
-            "precision": params.get("precision", 0),
-            "prediction_error": params.get("prediction_error", 0),
-            "neuromodulator": params.get("neuromodulator", 0),
-            "signal_strength": st,
-            "ignition": int(ignition),
+            "threshold": params["threshold"],
+            "precision": params["precision"],
+            "prediction_error": params["prediction_error"],
+            "neuromodulator": params["neuromodulator"],
+            "signal_strength": crossing["signal_strength"],
+            "ignition": int(crossing["ignition"]),
             "state_category": state_info[0],
             "state_name": state_info[1],
         }
@@ -567,6 +602,7 @@ class SessionDataManager:
                 json.dump(
                     {
                         "session_id": self.session_id,
+                        "scale": SESSION_SCALE,
                         "created": datetime.now().isoformat(),
                         "frame_count": len(self.data_log),
                         "data": self.data_log,
@@ -584,6 +620,9 @@ class SessionDataManager:
         try:
             with open(filepath, "r") as f:
                 content = json.load(f)
+                if content.get("scale") != SESSION_SCALE:
+                    logger.error(f"Import error: {filepath} is not on the scale {SESSION_SCALE}")
+                    return False
                 if "data" in content:
                     self.data_log = content["data"]
                     # Reset parameter history to last imported state
@@ -843,7 +882,7 @@ class APGIHeaderWidget(tk.Frame):
         # Equation label
         self.equation_lbl = tk.Label(
             self,
-            text="Π × |ε| = ?  > Bt",
+            text="Π × (|z| − m₀) = ?  > θ",
             fg=APGI_GREEN,
             bg=theme["dark"],
             font=mono_eq,
@@ -856,7 +895,7 @@ class APGIHeaderWidget(tk.Frame):
 
         self.b1 = tk.Label(
             badges_frame,
-            text="Bt: 0.00",
+            text="θ: 0.00",
             fg=APGI_BLUE,
             bg=theme["dark"],
             font=mono_font,
@@ -878,7 +917,7 @@ class APGIHeaderWidget(tk.Frame):
 
         self.b3 = tk.Label(
             badges_frame,
-            text="|ε|: 0.00",
+            text="|z|: 0.00",
             fg=APGI_YELLOW,
             bg=theme["dark"],
             font=mono_font,
@@ -947,11 +986,11 @@ class APGICanvas:
         # Initial dummy data render
         self.update_plot(
             {
-                "bt": 3.0,
-                "pi": 0.5,
-                "eps": 1.5,
-                "beta": 0.0,
-                "t": np.linspace(0, 10, 100),
+                "bt": DEFAULT_PARAMS["threshold"],
+                "pi": DEFAULT_PARAMS["precision"],
+                "eps": DEFAULT_PARAMS["prediction_error"],
+                "beta": DEFAULT_PARAMS["neuromodulator"],
+                "t": np.linspace(0, 10, 401),
             }
         )
 
@@ -980,7 +1019,7 @@ class APGICanvas:
 
         # Radar Plot
         radar_vals = [
-            max(0.0, min(1.0, 1.0 - data["bt"] / 10.0)),
+            max(0.0, min(1.0, (THRESHOLD_MAX - data["bt"]) / (THRESHOLD_MAX - THRESHOLD_MIN))),
             data["pi"],
             max(0.0, min(1.0, data["eps"] / 5.0)),
             max(0.0, min(1.0, (data["beta"] + 3.0) / 6.0)),
@@ -988,15 +1027,10 @@ class APGICanvas:
         ]
         plot_apgi_radar(self.ax_radar, radar_vals)
 
-        # SDE Trajectory
+        # Signal trajectory
         t = data["t"]
         B_t = np.full_like(t, data["bt"])
-        S_t = np.zeros_like(t)
-        S_t[0] = data["pi"] * abs(data["eps"]) * 0.1
-        for i in range(1, len(t)):
-            S_t[i] = integrate_euler_maruyama(S_t[i - 1], mu=0.05, sigma=0.2, dt=0.1)
-        ign_idx = np.where(S_t > B_t)[0]
-        ign_events = [t[i] for i in ign_idx] if len(ign_idx) > 0 else None
+        S_t, ign_events = simulate_trajectory(t, data["bt"], data["pi"], data["eps"])
         plot_sde_trajectory(self.ax_traj, t, S_t, B_t, ignition_events=ign_events)
 
         # Correlation Heatmap
@@ -1015,23 +1049,12 @@ class APGICanvas:
         params = np.array(
             [
                 [h[k] for k in keys]
-                + [h.get("signal_strength", h["precision"] * abs(h["prediction_error"]))]
+                + [precision_weighted_signal(h["precision"], h["prediction_error"])]
                 for h in history
             ]
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.corrcoef(params.T)
-
-        self.fig.text(
-            0.01,
-            0.01,
-            "Legacy design template, illustrative scale (not APGI v1.2)",
-            fontsize=6,
-            color="#4A5568",
-            alpha=0.7,
-            transform=self.fig.transFigure,
-        )
-        self.canvas.draw()
 
 
 class APGIControlPanel(tk.Frame):
@@ -1046,12 +1069,7 @@ class APGIControlPanel(tk.Frame):
         self.theme_manager = theme_manager or ThemeManager()
         theme = self.theme_manager.get_theme()
         self.configure(bg=theme["bg"], padx=10, pady=10)
-        self.params = {
-            "threshold": 3.0,
-            "precision": 0.5,
-            "prediction_error": 1.5,
-            "neuromodulator": 0.0,
-        }
+        self.params = dict(DEFAULT_PARAMS)
         self.update_callback = None
         self.session_manager = session_manager
         self.canvas_widget = canvas_widget
@@ -1105,37 +1123,37 @@ class APGIControlPanel(tk.Frame):
             "threshold": APGIParameterSlider(
                 self,
                 "threshold",
-                "Threshold Sensitivity",
-                "Bt",
-                0.0,
-                10.0,
-                3.0,
-                0.1,
-                "Legacy design scale, unfitted",
+                "Ignition Threshold (AU)",
+                "θ",
+                THRESHOLD_MIN,
+                THRESHOLD_MAX,
+                DEFAULT_PARAMS["threshold"],
+                0.01,
+                "SSOT v1.2 band",
                 self.theme_manager,
             ),
             "precision": APGIParameterSlider(
                 self,
                 "precision",
-                "Interoceptive Precision",
+                "Relative Precision",
                 "Π",
                 0.0,
                 1.0,
-                0.5,
+                DEFAULT_PARAMS["precision"],
                 0.01,
-                "Legacy design scale, unfitted",
+                "Illustrative, unfitted",
                 self.theme_manager,
             ),
             "prediction_error": APGIParameterSlider(
                 self,
                 "prediction_error",
                 "Prediction Error Mag.",
-                "|ε|",
+                "|z|",
                 0.0,
                 5.0,
-                1.5,
+                DEFAULT_PARAMS["prediction_error"],
                 0.1,
-                "Legacy design scale, unfitted",
+                "Illustrative, unfitted",
                 self.theme_manager,
             ),
             "neuromodulator": APGIParameterSlider(
@@ -1147,7 +1165,7 @@ class APGIControlPanel(tk.Frame):
                 3.0,
                 0.0,
                 0.1,
-                "Legacy design scale, unfitted",
+                "Illustrative, unfitted",
                 self.theme_manager,
             ),
         }
@@ -1230,7 +1248,7 @@ class APGIControlPanel(tk.Frame):
         pi = self.params["precision"]
         eps = self.params["prediction_error"]
         beta = self.params["neuromodulator"]
-        st = pi * abs(eps)
+        st = precision_weighted_signal(pi, eps)
 
         # Use the new classification function
         self.current_state = classify_system_state(st, bt, pi, eps, beta)
@@ -1330,10 +1348,13 @@ Presets:
   parameter configurations for different states.
 
 Parameters:
-  Bt (Threshold): Broadcast threshold for ignition
-  PI (Precision): Interoceptive precision weight
-  |ε| (Error): Prediction error magnitude
-  β (Neuromodulator): Somatic bias parameter
+  θ (Threshold): Ignition threshold, 0.25 to 0.85 AU
+  Π (Precision): Relative precision weight
+  |z| (Error): Standardized prediction error
+  β (Neuromodulator): Affects the state label only
+
+Signal: S = Π × (|z| − m₀), with m₀ = √(2/π) ≈ 0.80.
+Ignition is possible when S exceeds θ.
 
 For more information, see the APGI documentation.
 """
@@ -1361,7 +1382,11 @@ For more information, see the APGI documentation.
                     if self.update_callback:
                         self.update_callback(self.params.copy())
             else:
-                messagebox.showerror("Import", "Failed to import session data.")
+                messagebox.showerror(
+                    "Import",
+                    "Failed to import session data. Sessions recorded before this app moved "
+                    "to the SSOT v1.2 scale can't be imported.",
+                )
 
     def _export_data(self):
         """Export session data to file."""
@@ -1432,13 +1457,7 @@ Ignition Rate: {stats['ignition_rate']:.1%}
 
     def _reset_params(self):
         """Reset all parameters to defaults."""
-        defaults = {
-            "threshold": 3.0,
-            "precision": 0.5,
-            "prediction_error": 1.5,
-            "neuromodulator": 0.0,
-        }
-        for name, value in defaults.items():
+        for name, value in DEFAULT_PARAMS.items():
             self.sliders[name].set_value(value)
             self.params[name] = value
         self._update_state()
@@ -1455,7 +1474,7 @@ class APGIMainWindow:
 
     def __init__(self, root, app_name: str = "Neuroscape / Architect"):
         self.root = root
-        self.root.title(f"APGI {app_name} - legacy design template")
+        self.root.title(f"APGI {app_name} - design template")
         self.root.geometry("1100x750")
         self.root.minsize(1100, 750)
 
@@ -1538,22 +1557,24 @@ class APGIMainWindow:
         self._animate_data()
 
     def _sync_live_ui(self, params):
-        bt = params.get("threshold", 3.0)
-        pi = params.get("precision", 0.5)
-        eps = params.get("prediction_error", 1.5)
-        beta = params.get("neuromodulator", 0.0)
-        st = pi * abs(eps)
-        ign = "✓ IGNITION" if st > bt else "○ WAITING"
+        params = {**DEFAULT_PARAMS, **params}
+        bt = params["threshold"]
+        pi = params["precision"]
+        eps = params["prediction_error"]
+        beta = params["neuromodulator"]
+        crossing = calculate_threshold_crossing(eps, pi, bt)
+        st, ignition = crossing["signal_strength"], crossing["ignition"]
+        status = f"> θ ({bt:.2f})  ✓ IGNITION" if ignition else f"≤ θ ({bt:.2f})  ○ WAITING"
 
         # Update equation label
-        self.header.equation_lbl.config(text=f"Π × |ε| = {st:.2f}  {ign}  > Bt ({bt:.1f})")
-        color = APGI_PURPLE if st > bt else APGI_GREEN
+        self.header.equation_lbl.config(text=f"Π × (|z| − m₀) = {st:.2f}  {status}")
+        color = APGI_PURPLE if ignition else APGI_GREEN
         self.header.equation_lbl.config(fg=color)
 
         # Update badges
-        self.header.b1.config(text=f"Bt: {bt:.1f}", fg=APGI_BLUE)
+        self.header.b1.config(text=f"θ: {bt:.2f}", fg=APGI_BLUE)
         self.header.b2.config(text=f"PI: {pi:.2f}", fg=APGI_RED)
-        self.header.b3.config(text=f"|ε|: {eps:.1f}", fg=APGI_YELLOW)
+        self.header.b3.config(text=f"|z|: {eps:.1f}", fg=APGI_YELLOW)
         self.header.b4.config(text=f"β: {beta:.1f}", fg=APGI_GREEN)
 
         # Update session dot
@@ -1571,7 +1592,8 @@ class APGIMainWindow:
             "pi": self.control_panel.params["precision"],
             "eps": self.control_panel.params["prediction_error"],
             "beta": self.control_panel.params["neuromodulator"],
-            "t": np.linspace(max(0, self.session_time - 10), self.session_time, 100),
+            # 401 points over 10 s keep the step below tau_S / 10 (EQ-STEP-1)
+            "t": np.linspace(max(0, self.session_time - 10), self.session_time, 401),
         }
 
         # Use real data log for history if available

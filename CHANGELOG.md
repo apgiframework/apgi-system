@@ -8,6 +8,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `apps/apgi-design.py` moves from its own legacy scale to SSOT v1.2: centered drive
+  `Π(|z| − √(2/π))`, thresholds of 0.25 to 0.85 AU, and a trajectory from the canonical leak, hazard
+  and reset. All presets and state cut-offs are rescaled. Sessions exported earlier can't be
+  imported.
+
 ### Fixed
 
 - `APGI_GUI.py`: the ignition threshold sliders, their validation and the reset use the SSOT v1.2

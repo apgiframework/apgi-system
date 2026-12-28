@@ -229,22 +229,22 @@ python Tests_GUI.py
 
 ## Application-Specific GUIs
 
-### 9. `apps/apgi-design.py` (1,635 lines)
+### 9. `apps/apgi-design.py` (1,645 lines)
 
 **Purpose:** Neuroscape / Architect visual design application
 
 **Features:**
 
 - Canvas-based visualization with matplotlib
-- Parameter control panel (threshold, precision, prediction error, neuromodulator)
+- Parameter control panel (threshold 0.25–0.85 AU, precision, prediction error, neuromodulator)
 - Real-time 10Hz data animation
 - Session management with JSON/CSV export
 - Theme manager with purple/green color scheme
-- Multi-panel visualization (radar, SDE trajectory, correlation heatmap)
+- Multi-panel visualization (radar, signal trajectory, correlation heatmap)
 - State classification and clinical awareness
 - Responsive layout with proportional sizing
 - Keyboard shortcuts (Ctrl+E export, Ctrl+S statistics)
-- Live equation display (Π × |ε| vs Bt ignition check)
+- Live equation display (Π × (|z| − √(2/π)) vs θ, the SSOT v1.2 centered drive)
 
 **Use Case:** Visual experiment design and parameter tuning
 
@@ -310,7 +310,7 @@ APGI Framework GUI Structure
 │   └── Utils_GUI.py                # Utility runner (309 lines)
 │
 ├── apps/ (2 applications)
-│   ├── apgi-design.py              # Visual design system (1,635 lines)
+│   ├── apgi-design.py              # Visual design system (1,645 lines)
 │   └── gui_template.py             # Development template
 │
 └── Framework GUI Modules (35+ modules)
@@ -359,5 +359,5 @@ pip install customtkinter matplotlib numpy pandas psutil pyyaml keyboard pytest 
 | `APGI_Simulation_GUI.py` | 931 | Specialized | Real-time simulation |
 | `Tests_GUI.py` | 169 | Utility | Test runner with summaries |
 | `Utils_GUI.py` | 309 | Utility | Utility script runner |
-| `apps/apgi-design.py` | 1,635 | Specialized | Visual parameter tuning |
+| `apps/apgi-design.py` | 1,645 | Specialized | Visual parameter tuning |
 | `apps/gui_template.py` | - | Template | New GUI starter template |

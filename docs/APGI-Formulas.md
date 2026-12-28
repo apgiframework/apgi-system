@@ -68,7 +68,7 @@ $d\sigma^2/dt = \alpha_\sigma((\epsilon - \mu)^2 - \sigma^2)$
 7.1 Metabolic Cost: $C_{metabolic} = \kappa \cdot (\text{bits erased})$
 7.2 Landauer Limit: $E_{min} \ge kT \ln(2)$
 
-## 9. STOCHASTIC INTEGRATION (apps/apgi-design.py)
+## 9. STOCHASTIC INTEGRATION (formerly in apps/apgi-design.py)
 
 8.1 Euler–Maruyama: $X_{t+1} = X_t + \mu(X_t, t)dt + \sigma(X_t, t)\sqrt{dt} \mathcal{N}(0, 1)$
 
