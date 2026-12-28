@@ -42,6 +42,7 @@ try:
     from matplotlib.colors import LinearSegmentedColormap
     from matplotlib.figure import Figure
     from matplotlib.gridspec import GridSpec
+    from matplotlib.transforms import ScaledTranslation
 
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
@@ -275,6 +276,36 @@ def classify_system_state(
 # ============================================================================
 # 3. VISUALIZATION MODULES (apgi/visualization/*.py)
 # ============================================================================
+FOOTER_ROWS = ("radar", "trajectory", "heatmap")  # top to bottom
+FOOTER_FONT_SIZE = 8
+FOOTER_ROW_HEIGHT = 12  # points
+FOOTER_MARGIN = 6  # points
+FOOTER_STRIP_HEIGHT = len(FOOTER_ROWS) * FOOTER_ROW_HEIGHT + 2 * FOOTER_MARGIN  # points
+
+
+def set_figure_footer(fig, key: str, text: str):
+    """Set the footer line for one plot, reusing its text artist on redraw."""
+    gid = f"footer-{key}"
+    for artist in fig.texts:
+        if artist.get_gid() == gid:
+            artist.set_text(text)
+            return artist
+
+    # Offsets are in points, so the lines never overlap at any window size
+    rows_below = len(FOOTER_ROWS) - 1 - FOOTER_ROWS.index(key)
+    y_points = FOOTER_MARGIN + rows_below * FOOTER_ROW_HEIGHT
+    return fig.text(
+        0.01,
+        0.0,
+        text,
+        gid=gid,
+        fontsize=FOOTER_FONT_SIZE,
+        color=APGI_FG,
+        va="bottom",
+        transform=fig.transFigure + ScaledTranslation(0, y_points / 72, fig.dpi_scale_trans),
+    )
+
+
 def plot_apgi_radar(
     ax, values: List[float], title: str = "APGI Signature", fill_alpha: float = 0.25
 ):
@@ -298,13 +329,8 @@ def plot_apgi_radar(
     for i, (_, color) in enumerate(RADAR_AXES):
         ax.tick_params(axis="x", colors=color)
     ax.set_title(title, color="#E8F4FD", pad=20, fontsize=12)
-    ax.figure.text(
-        0.01,
-        0.01,
-        "Legacy design template, illustrative scale (not APGI v1.2)",
-        fontsize=6,
-        color="#4A5568",
-        alpha=0.7,
+    set_figure_footer(
+        ax.figure, "radar", "Legacy design template, illustrative scale (not APGI v1.2)"
     )
 
 
@@ -333,18 +359,17 @@ def plot_sde_trajectory(
     ax.set_xlabel("Time (s)", color="#E8F4FD")
     ax.set_ylabel("Signal Magnitude", color="#E8F4FD")
     ax.tick_params(colors="#E8F4FD")
-    ax.figure.text(
-        0.01,
-        0.01,
-        "SDE: Euler-Maruyama. Friston 2010; Barrett & Simmons 2015",
-        fontsize=6,
-        color="#4A5568",
-        alpha=0.7,
+    set_figure_footer(
+        ax.figure, "trajectory", "SDE: Euler-Maruyama. Friston 2010; Barrett & Simmons 2015"
     )
 
 
-def plot_correlation_heatmap(ax, corr_matrix: np.ndarray):
-    """Plot parameter correlation heatmap."""
+def plot_correlation_heatmap(ax, corr_matrix: np.ndarray, colorbar=None):
+    """Plot parameter correlation heatmap and return its colour bar.
+
+    Pass the returned colour bar back in when redrawing, so that it is reused
+    instead of taking space for a new one.
+    """
     PARAM_LABELS = [
         "Bt Threshold",
         "PI Precision",
@@ -357,15 +382,12 @@ def plot_correlation_heatmap(ax, corr_matrix: np.ndarray):
     ax.set_yticks(range(len(PARAM_LABELS)))
     ax.set_xticklabels(PARAM_LABELS, rotation=45, ha="right", fontsize=8, color="#E8F4FD")
     ax.set_yticklabels(PARAM_LABELS, fontsize=8, color="#E8F4FD")
-    ax.figure.colorbar(im, ax=ax, label="Correlation")
-    ax.figure.text(
-        0.01,
-        0.01,
-        "Correlation matrix. Pearson r.",
-        fontsize=6,
-        color="#4A5568",
-        alpha=0.7,
-    )
+    if colorbar is None:
+        colorbar = ax.figure.colorbar(im, ax=ax, label="Correlation")
+    else:
+        colorbar.update_normal(im)
+    set_figure_footer(ax.figure, "heatmap", "Correlation matrix. Pearson r.")
+    return colorbar
 
 
 # ============================================================================
@@ -939,6 +961,7 @@ class APGICanvas:
         self.ax_radar = self.fig.add_subplot(self.gs[0, 0], projection="polar")
         self.ax_traj = self.fig.add_subplot(self.gs[0, 1])
         self.ax_heat = self.fig.add_subplot(self.gs[1, :])
+        self.heat_colorbar = None
 
         self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
         self.canvas_widget = self.canvas.get_tk_widget()
@@ -1001,9 +1024,13 @@ class APGICanvas:
 
         # Correlation Heatmap
         corr_mat = self._calculate_correlation_matrix(data)
-        plot_correlation_heatmap(self.ax_heat, corr_mat)
+        self.heat_colorbar = plot_correlation_heatmap(
+            self.ax_heat, corr_mat, colorbar=self.heat_colorbar
+        )
 
-        # Draw canvas (constrained_layout handles spacing)
+        # Draw canvas (constrained_layout handles spacing above the footer strip)
+        strip = FOOTER_STRIP_HEIGHT / 72 / self.fig.get_figheight()
+        self.fig.get_layout_engine().set(rect=(0, strip, 1, 1 - strip))
         self.canvas.draw()
 
     def _calculate_correlation_matrix(self, data: dict) -> np.ndarray:
@@ -1021,17 +1048,6 @@ class APGICanvas:
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.corrcoef(params.T)
-
-        self.fig.text(
-            0.01,
-            0.01,
-            "Legacy design template, illustrative scale (not APGI v1.2)",
-            fontsize=6,
-            color="#4A5568",
-            alpha=0.7,
-            transform=self.fig.transFigure,
-        )
-        self.canvas.draw()
 
 
 class APGIControlPanel(tk.Frame):
