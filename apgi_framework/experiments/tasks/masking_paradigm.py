@@ -4,7 +4,12 @@ A brief target is followed by a mask at a variable stimulus onset asynchrony (SO
 combined timeline is presented to the APGI system one 10 ms step at a time. The target counts
 as detected when the system ignites; an ignition that the mask arrives too early to let
 consolidate is suppressed with a probability that falls off with SOA (backward masking), so
-detection recovers as the SOA grows.
+detection recovers as the SOA grows. Each trial starts from a reset system that has settled on
+faint noise.
+
+Any ignition during the trial counts, including one the mask itself causes. With the default
+settings the mask alone does this in about 15% of trials, against about 23% with a target, so
+compare detection rates with trials that have no target.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from ._records import (
     present_stimulus,
     save_json,
     scaled_timestep,
+    start_fresh_trial,
 )
 
 #: Task time represented by one system step (ms).
@@ -123,6 +129,10 @@ class MaskingParadigmTask:
             self.target_strength * bump + 0.05 * self.rng.standard_normal(STIMULUS_DIM)
         )
 
+    def _generate_background(self) -> np.ndarray:
+        """The faint noise that also underlies the target."""
+        return np.asarray(0.05 * self.rng.standard_normal(STIMULUS_DIM))
+
     def _generate_mask(self) -> np.ndarray:
         """A dense, high-energy noise pattern covering the whole input."""
         return np.asarray(0.5 * self.mask_strength * self.rng.standard_normal(STIMULUS_DIM))
@@ -178,7 +188,8 @@ class MaskingParadigmTask:
         return timeline
 
     def run_trial(self, apgi_framework: Any, trial: MaskingTrial) -> MaskingResult:
-        """Run one trial on ``apgi_framework`` (an :class:`APGISystem`) and record the result."""
+        """Run one trial on a reset ``apgi_framework`` (an :class:`APGISystem`)."""
+        start_fresh_trial(apgi_framework, self._generate_background)
         timeline = self._present_timeline(apgi_framework, trial)
         first = timeline.first_ignition_step
         effect = self.calculate_masking_effect(trial.soa_ms)

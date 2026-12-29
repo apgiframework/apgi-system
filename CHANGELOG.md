@@ -6,6 +6,33 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Attentional blink and masking tasks: every trial now starts from a reset system that has settled
+  on background input for 20 s of simulated time. Before, the reference statistics carried earlier
+  targets into later trials. Arousal, stress and activity levels are kept; the system's clock,
+  history and learned somatic markers are cleared. Trials take longer to run.
+- Attentional blink task: an ignition within 300 ms of target onset now counts as detection
+  (`response_window_ms`), not only one during the 100 ms the target is on screen. T1's window ends
+  when T2 appears, and T2 always gets its full window.
+
+Results of these two tasks are not comparable with those of 1.2.0.
+
+### Known limits
+
+- Detection stays low. At the default settings a settled system detects a single 100 ms target in
+  about 7% of trials, against about 1% with no target. Longer targets are detected more often
+  (about 29% at 400 ms).
+- The tasks do not reproduce the attentional blink: with the SSOT defaults (`delta_ref = 0`),
+  nothing makes T2 harder to detect after T1.
+- In the masking task the mask alone can cause an ignition, which counts as a detection: about
+  15% of trials without a target, against about 23% with one.
+- `target_salience` scales targets and distractors together, so it does not change their contrast.
+
+---
+
 ## [1.2.0] - 2026-12-24
 
 Aligns the application with the APGI Master Technical Reference and Single Source of Truth (SSOT)

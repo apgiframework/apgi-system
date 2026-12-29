@@ -5,6 +5,7 @@
   the GUI and the analysis code use different styles).
 * :func:`present_stimulus` / :func:`scaled_timestep` - drive an :class:`APGISystem` with a
   stimulus and read back its ignition dynamics.
+* :func:`start_fresh_trial` - give a trial a system without history from earlier trials.
 """
 
 from __future__ import annotations
@@ -14,12 +15,21 @@ import dataclasses
 import enum
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 #: Length of the exteroceptive observation vector the APGI system consumes.
 STIMULUS_DIM = 256
+
+#: Background shown before a trial. After a reset the error variance (T_e = 5 s) decays from 1, so
+#: precision climbs for about 12 s, and its running mean needs another 5 s to catch up. Until then
+#: the drive is amplified (about 1.5 times after 5 s) and detection rates are inflated.
+WARMUP_MS = 20000.0
+#: System step during the warm-up; below min(tau_S, tau_theta)/10 = 30 ms (EQ-STEP-1).
+WARMUP_STEP_MS = 25.0
+#: Steps for which each background frame is held.
+WARMUP_STEPS_PER_FRAME = 4
 
 
 def jsonable(value: Any) -> Any:
@@ -141,6 +151,29 @@ def scaled_timestep(system: Any, timestep_ms: float) -> Iterator[None]:
     finally:
         if previous is not None:
             system.timestep_ms = previous
+
+
+def start_fresh_trial(system: Any, background: Callable[[], np.ndarray]) -> None:
+    """Reset ``system`` and let it settle on ``background`` before a trial.
+
+    The ignition gate standardizes errors against the last few seconds of input, so without
+    this a trial is judged against the targets of earlier trials, and detection fades. The
+    warm-up also keeps the first frames of a trial from being a surprise in themselves.
+
+    The reset clears the system's clock, history and learned somatic markers. Configured
+    parameters and the arousal, stress and activity levels are kept.
+    """
+    body = getattr(system, "body_model", None)
+    names = ("arousal_level", "stress_level", "activity_level")
+    levels = {name: np.copy(getattr(body, name)) for name in names if hasattr(body, name)}
+    system.reset()
+    for name, level in levels.items():
+        setattr(body, name, level)
+
+    frames = int(round(WARMUP_MS / (WARMUP_STEP_MS * WARMUP_STEPS_PER_FRAME)))
+    with scaled_timestep(system, WARMUP_STEP_MS):
+        for _ in range(frames):
+            present_stimulus(system, background(), WARMUP_STEPS_PER_FRAME)
 
 
 def blank_stimulus() -> np.ndarray:
