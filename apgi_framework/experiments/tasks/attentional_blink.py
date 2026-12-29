@@ -1,9 +1,17 @@
 """Attentional blink task (rapid serial visual presentation) on the APGI system.
 
 A stream of distractors contains two targets, T1 and T2, ``lag`` items apart. The stream is
-presented to the APGI system item by item. A target counts as detected when the system ignites
-while it is on screen. Because an ignition is followed by a refractory period, T2 presented
-shortly after an ignited T1 is missed: the blink (T1 detected, T2 missed).
+presented to the APGI system item by item. Each trial starts from a reset system that has
+settled on distractors. A target counts as detected when the system ignites within
+``response_window_ms`` of its onset; T1's window ends when T2 appears. A blink is scored when T1
+is detected and T2 is missed.
+
+With the default stimuli a settled system detects few targets: a 100 ms target is short next to
+the accumulation time constant (tau_S = 300 ms), so the signal rarely reaches threshold.
+
+The SSOT v1.2 defaults also set the refractory increment ``delta_ref`` to 0, so nothing in the default
+model makes T2 harder to detect after T1. A blink rate above zero then reflects ordinary misses.
+Compare T2 detection with and without T1 before reading it as an attentional blink.
 """
 
 from __future__ import annotations
@@ -22,6 +30,7 @@ from ._records import (
     present_stimulus,
     save_json,
     scaled_timestep,
+    start_fresh_trial,
 )
 
 #: Number of system steps used to present one stream item.
@@ -82,6 +91,8 @@ class AttentionalBlinkTask:
         Items per stream; every lag must be shorter than the stream.
     target_salience : float
         Target amplitude; distractors are much weaker.
+    response_window_ms : float
+        Time from target onset in which an ignition counts as detection (at least one item).
     seed : int, optional
         Seed for streams and positions; by default drawn from numpy's global state.
     """
@@ -96,6 +107,7 @@ class AttentionalBlinkTask:
         item_duration_ms: Optional[float] = None,
         target_salience: float = 2.0,
         seed: Optional[int] = None,
+        response_window_ms: float = 300.0,
     ):
         duration = item_duration_ms if item_duration_ms is not None else stimulus_duration_ms
         self.item_duration_ms = float(duration) if duration is not None else 100.0
@@ -105,6 +117,7 @@ class AttentionalBlinkTask:
         self.num_trials_per_lag = num_trials_per_lag
         self.stream_length = stream_length
         self.target_salience = target_salience
+        self.response_window_ms = float(response_window_ms)
         self._seed = draw_seed(seed)
         self.rng = np.random.default_rng(self._seed)
 
@@ -178,27 +191,40 @@ class AttentionalBlinkTask:
     def run_trial(
         self, apgi_framework: Any, trial: AttentionalBlinkTrial
     ) -> AttentionalBlinkResult:
-        """Present the stream to ``apgi_framework`` (an :class:`APGISystem`) and score T1/T2."""
+        """Reset ``apgi_framework`` (an :class:`APGISystem`), present the stream, score T1/T2."""
         step_ms = self.item_duration_ms / STEPS_PER_ITEM
-        windows: List[PhaseOutcome] = []
-        with scaled_timestep(apgi_framework, step_ms):
-            for item in trial.stream:
-                windows.append(present_stimulus(apgi_framework, item, STEPS_PER_ITEM))
+        window_items = max(1, int(round(self.response_window_ms / self.item_duration_ms)))
+        # Distractors follow the stream until T2's response window has closed
+        trailing = max(0, trial.t2_position + window_items - len(trial.stream))
 
-        def ignition_time(position: int) -> Optional[float]:
-            first = windows[position].first_ignition_step
+        start_fresh_trial(apgi_framework, self._generate_distractor)
+        items: List[PhaseOutcome] = []
+        with scaled_timestep(apgi_framework, step_ms):
+            for item in [*trial.stream, *(self._generate_distractor() for _ in range(trailing))]:
+                items.append(present_stimulus(apgi_framework, item, STEPS_PER_ITEM))
+
+        def response(position: int, end: int) -> PhaseOutcome:
+            window = PhaseOutcome()
+            for item_outcome in items[position:end]:
+                window.extend(item_outcome)
+            return window
+
+        t1 = response(trial.t1_position, min(trial.t1_position + window_items, trial.t2_position))
+        t2 = response(trial.t2_position, trial.t2_position + window_items)
+
+        def ignition_time(position: int, window: PhaseOutcome) -> Optional[float]:
+            first = window.first_ignition_step
             if first is None:
                 return None
             return float(position * self.item_duration_ms + (first + 1) * step_ms)
 
-        t1, t2 = windows[trial.t1_position], windows[trial.t2_position]
         result = AttentionalBlinkResult(
             trial_number=trial.trial_number,
             lag=trial.lag,
             t1_detected=t1.ignited,
             t2_detected=t2.ignited,
-            t1_ignition_time=ignition_time(trial.t1_position),
-            t2_ignition_time=ignition_time(trial.t2_position),
+            t1_ignition_time=ignition_time(trial.t1_position, t1),
+            t2_ignition_time=ignition_time(trial.t2_position, t2),
             t1_signal_strength=t1.peak_signal,
             t2_signal_strength=t2.peak_signal,
             blink_occurred=t1.ignited and not t2.ignited,
@@ -265,6 +291,7 @@ class AttentionalBlinkTask:
                 "stream_length": self.stream_length,
                 "item_duration_ms": self.item_duration_ms,
                 "target_salience": self.target_salience,
+                "response_window_ms": self.response_window_ms,
             },
         }
 
